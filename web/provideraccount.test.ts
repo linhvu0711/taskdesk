@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountLabel, accountOf, capHit, agentIdOf, firstInOrder, movedOrder, providerOf, statusLoader } from './provideraccount.ts';
+import { accountLabel, accountOf, capHit, checksAgain, agentIdOf, firstInOrder, movedOrder, providerOf, statusLoader } from './provideraccount.ts';
 
 const codex2 = { id: 'codex-2', name: 'OpenAI Codex', email: 'b@example.com' };
 const codex3 = { id: 'codex-3', name: 'OpenAI Codex' };
@@ -76,4 +76,13 @@ test('capHit: an account at its usage cap until the window resets (server fallba
   assert.deepEqual(capHit({ usage, cap: { fiveHour: 80 } }, now), { until: now + 500 });
   assert.deepEqual(capHit({ usage, cap: { fiveHour: 80, sevenDay: 40 } }, now), { until: now + 9_000 });
   assert.equal(capHit({ usage: [{ window: '5h', pct: 99, resetsAt: now - 1 }], cap: { fiveHour: 50 } }, now), null);
+});
+
+test('Check again: only on the accounts the server checks again', () => {
+  assert.equal(checksAgain({ kind: 'codex' }), true);
+  assert.equal(checksAgain({ kind: 'antigravity' }), true);
+  assert.equal(checksAgain({ kind: 'acp', subscription: true }), true);
+  assert.equal(checksAgain({ kind: 'openrouter' }), false);
+  assert.equal(checksAgain({ kind: 'anthropic' }), false);
+  assert.equal(checksAgain({ kind: 'acp' }), false);
 });
