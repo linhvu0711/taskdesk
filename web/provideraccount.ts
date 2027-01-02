@@ -30,9 +30,9 @@ export const accountLabel = (a: { email?: string; name: string; kind?: string })
   return a.email || a.name;
 };
 
-/** Whether the server checks this account again (server/providers.ts takesCap): Codex, Antigravity and an ACP agent on
- *  its plan (Grok Build). Any other provider has no such check. */
-export const checksAgain = (a: { kind: string; subscription?: boolean }) => a.kind === 'codex' || a.kind === 'antigravity' || (a.kind === 'acp' && !!a.subscription);
+/** Whether the server takes a usage cap and "Check again" for this account (server/providers.ts takesCap): Codex,
+ *  Antigravity and an ACP agent on its plan (Grok Build). Used by both the "Usage cap" and "Check again" menu items. */
+export const takesCap = (a: { kind: string; subscription?: boolean }) => a.kind === 'codex' || a.kind === 'antigravity' || (a.kind === 'acp' && !!a.subscription);
 
 /** The account order to save after moving `id` by `delta` (−1 up, +1 down) among the accounts shown in order. */
 export function movedOrder(ids: readonly string[], id: string, delta: number): string[] {
