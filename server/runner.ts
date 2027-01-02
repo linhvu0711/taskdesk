@@ -5632,6 +5632,8 @@ async function acpTurn(task: Task, run: Run, provider: Provider, message: string
         // Its session is open: the prompt below gives it the next turn's message.
         engineGot(task.id, run, next.evIds);
         currentMessage = next.text;
+        // The next turn's plan is a row of its own, after its message.
+        toolEvents.delete('acp-plan');
         // Clear old steerer before looping to the next prompt on the same session.
         if (steerer) {
           await steerer.stop();
