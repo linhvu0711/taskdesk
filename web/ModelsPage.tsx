@@ -28,7 +28,7 @@ import { ProviderCard } from './ProviderCard.tsx';
 import { CapForm, capText } from './CapForm.tsx';
 import { ProviderWizard } from './ProviderWizard.tsx';
 import { mergeProvider } from './providerwizard.ts';
-import { accountLabel, capHit, firstInOrder, statusLoader } from './provideraccount.ts';
+import { accountLabel, capHit, checksAgain, firstInOrder, statusLoader } from './provideraccount.ts';
 import { Logo } from './Logo.tsx';
 import { inUseFromStatuses, rowInUse, type InUse } from './inuse.ts';
 import { ModelPicker } from './ModelPicker.tsx';
@@ -813,7 +813,7 @@ export function ModelsPage({ onClose, onSaved, onSignIn }: { onClose: () => void
       ...((a.accountGrants?.length ?? 0) > 1
         ? (a.accountGrants ?? []).filter((g) => eligible(g) && p.accountOrder?.[0] !== g.id).map((g) => ({ label: tr('Use {name} first', { name: g.email || personName(g.source) }), run: () => (isMulti ? preferGrant(p, g) : preferAccount(p, g)) }))
         : []),
-      ...(managesAccount(a) && a.ready && (limit || capped) ? [{ label: tr('Check again'), run: () => api.providerCheck(a.id).then(() => providersChanged(), fail) }] : []),
+      ...(managesAccount(a) && checksAgain(a) && a.ready && (limit || capped) ? [{ label: tr('Check again'), run: () => api.providerCheck(a.id).then(() => providersChanged(), fail) }] : []),
       ...(managesAccount(a) && isSubKind ? [{ label: a.cap && capText(a.cap) ? tr('Usage cap ({cap})', { cap: capText(a.cap) }) : tr('Usage cap'), run: () => setCapFor((s) => (s === a.id ? null : a.id)) }] : []),
       ...(p.key && p.kind !== 'claude' ? [{ label: tr('Key {name}', { name: p.key }), run: () => openSecret(`taskdesk/${p.key}`) }] : []),
       ...(canSignIn ? [{ label: a.ready ? tr('Sign in again') : a.signIn ? tr('Sign in with {with}', { with: a.signIn }) : tr('Sign in'), run: () => signIn(a) }] : []),
