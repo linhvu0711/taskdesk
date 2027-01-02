@@ -9,6 +9,7 @@ import { serverText, useT } from "./i18n.ts";
 import { ago } from "./md.tsx";
 import { Page } from "./Page.tsx";
 import { projectChatSplit } from "./projects.ts";
+import { watchProjectFiles } from "./projectfiles.ts";
 import { rowMark, rowMarkText } from "./rowstatus.ts";
 import { ProjectSettings } from "./SideSort.tsx";
 import { TaskPageSkeleton } from "./skeletons.tsx";
@@ -165,14 +166,10 @@ function ProjectFiles({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const picker = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    let active = true;
-    void api.projectFiles(id).then(
-      (list) => { if (active) setFiles(list); },
-      () => { if (active) setError(tr("Could not load project files.")); },
-    );
-    return () => { active = false; };
-  }, [id, tr]);
+  useEffect(() => watchProjectFiles(window, () => api.projectFiles(id), (list) => {
+    setFiles(list);
+    setError("");
+  }, () => setError(tr("Could not load project files."))), [id, tr]);
 
   async function change(update: () => Promise<ProjectFile[]>) {
     setBusy(true);
