@@ -114,7 +114,7 @@ On a server with several people (each person's agents run as their own `td-*` us
 
 ## The bot
 
-With "Dreamshift takes care of it" (mode `full`) Dreamshift makes one Bot, **Server Security**, owned by the admin who chose it. When that person is no longer an admin of the server (removed or made a member), the bot counts as missing: nothing wakes it, what the scan finds waits, and the next admin who saves this setting gets a new one. It runs on a cheap model and is never on a schedule: every few minutes the service compares the last scan with what the bot already saw, and wakes it only when there is something new that matters: a new `act` finding, a port newly open to the internet, new scan errors, or a scan older than 3 hours (once). Nothing new, no model call. While the Bot is at its AI usage limit, new findings wait and wake it once the limit resets or is raised. Its instructions are `bot.md` in its folder; you can change them like any Bot's.
+With "Dreamshift takes care of it" (mode `full`) Dreamshift makes one Bot, **Server Security**, owned by the admin who chose it. When that person is no longer an admin of the server (removed or made a member), the bot counts as missing: nothing wakes it, what the scan finds waits, and the next admin who saves this setting gets a new one. It runs on a cheap model and is never on a schedule: every few minutes the service compares the last scan with what the bot already saw, and wakes it only when there is something new that matters: a new `act` finding, a port newly open to the internet, new scan errors, or a scan older than 3 hours (once). It remembers findings and ports for 7 days, so a listener that was missing for one scan (its service restarted) or a finding that dropped out for a few hours does not wake it again. Dreamshift's own public ports (443/tcp and 3478/udp for Headscale, 41642/udp for the Dreamshift network, 8443/tcp for published pages, the sign-in port 8444/tcp) never wake it. Every other open port does, also on the very first scan, so a port the hardening itself left open is reported instead of becoming the baseline. Nothing new, no model call. While the Bot is at its AI usage limit, new findings wait and wake it once the limit resets or is raised. Its instructions are `bot.md` in its folder; you can change them like any Bot's.
 
 It works only through the API, as any admin's agent could:
 
@@ -126,7 +126,7 @@ It works only through the API, as any admin's agent could:
 | `GET /api/server-security/action/<id>` | root's answer: done or refused, why, how to undo |
 | `POST /api/server-security/settings` `{mode, delayDays, rebootWindow, emergency, pauseHours}` | the person's own click only; from an agent it puts up Dreamshift's card with the three choices (the setup does this) |
 
-`open-port` and `start-container` asked by an agent put a card up instead; the person's click sends them as the person's.
+`open-port` and `start-container` asked by an agent put a card up instead, and so does a `reboot` when the running kernel is not known exploited (root would refuse it from the bot). The person's click sends them as the person's, so "reboot now" on that card reboots about a minute later.
 
 ## Shadow runs
 

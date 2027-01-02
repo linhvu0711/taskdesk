@@ -15,7 +15,7 @@
 // Server Security (securityguard.ts): GET /api/server-security has `guard` (settings, last scan, updates, actions, bot);
 // GET /api/server-security/findings every finding; POST /api/server-security/settings {mode, delayDays, rebootWindow,
 // emergency, pauseHours} (the person only; an agent puts the three-choice card up, 202); POST /api/server-security/action {action, args, reason} leaves a request for
-// root's broker (an agent counts as the bot; open-port and start-container from an agent put a card up, 202);
+// root's broker (an agent counts as the bot; open-port, start-container and a reboot outside an emergency from an agent put a card up, 202);
 // GET /api/server-security/action/<id> root's answer.
 // GET /api/server-dictation: local speech to text on this server (serverdictation.ts): whether whisper.cpp works here and
 // the last install. POST {action: install}: an admin asks root to build whisper.cpp, download its model and turn it on
@@ -34,7 +34,7 @@ import { followChannel } from '../channelfollow.ts';
 import { versionInfo } from '../serverversion.ts';
 import { dictationRequest, proposeDictation, requestDictation, serverDictation } from '../serverdictation.ts';
 import { PERSON_ONLY, SECURITY_ACTIONS, byHandNote, personActionsInApp, proposeSecurity, requestSecurity, securityRequest, serverSecurity, type SecurityAction } from '../serversecurity.ts';
-import { PERSON_ONLY_ACTIONS, actionRequest, actionResult, applyGuardSettings, guardInstalled, guardOverview, proposeGuardAction, proposeGuardMode, readScan, requestAction, settingsPatch } from '../securityguard.ts';
+import { actionRequest, actionResult, applyGuardSettings, guardInstalled, guardOverview, needsPerson, proposeGuardAction, proposeGuardMode, readScan, requestAction, settingsPatch } from '../securityguard.ts';
 import { knownBuilds, phoneChannels, trackReport, type Platform, type Source } from '../track.ts';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
@@ -132,7 +132,7 @@ export function register(router: Router) {
         const r = actionRequest(await readBody(req));
         if (typeof r === 'string') return json(res, 400, { error: r });
         if (!guardInstalled()) return json(res, 409, { error: 'Server Security is not set up on this server yet. It comes with the next update (Settings › Maintenance › Server updates › Update now).' });
-        if (asker && PERSON_ONLY_ACTIONS.includes(r.action)) {
+        if (asker && needsPerson(r, readScan())) {
           if (!canPropose) return json(res, 403, { error: 'Only the person takes this step.' });
           return json(res, 202, { asked: true, note: proposeGuardAction(task.id, r) });
         }

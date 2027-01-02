@@ -52,6 +52,7 @@ if [ -f "$ROOT/scripts/envalias.sh" ]; then . "$ROOT/scripts/envalias.sh"; dream
 # write_whole and write_file (files written whole). This script has no dry run: a DRY_RUN in the environment is not its.
 # shellcheck source-path=SCRIPTDIR source=server/lib.sh
 . "$ROOT/scripts/server/lib.sh"
+# shellcheck disable=SC2034 # lib.sh's dry() reads it
 DRY_RUN=0
 USER_NAME=taskdesk
 HOME_DIR=/home/$USER_NAME
@@ -1005,6 +1006,14 @@ elif [ -n "${UPD_DIR:-}" ] && { [ "${TASKDESK_MULTIPLAYER:-}" = 1 ] || [ -f "$DR
   systemctl enable --now taskdesk-people.path >/dev/null 2>&1 \
     && ok "an admin can add people from the app (Settings › Team)" \
     || warn "could not start taskdesk-people.path: systemctl status taskdesk-people.path"
+fi
+
+# COMPAT-UNTIL 2027-07-01: servers hardened before the GitHub CLI's origin was fixed. harden.sh wrote
+# "origin=GitHub CLI", but cli.github.com says Origin: gh, so unattended-upgrades never updated gh there.
+UNATT=/etc/apt/apt.conf.d/52taskdesk-unattended
+if [ -f "$UNATT" ] && grep -q '"origin=GitHub CLI";' "$UNATT"; then
+  sed -i 's#"origin=GitHub CLI";#"origin=gh"; // the GitHub CLI: its repository (cli.github.com) says Origin: gh, not its name#' "$UNATT" \
+    && ok "automatic updates now include the GitHub CLI" || warn "could not fix the GitHub CLI's origin in $UNATT"
 fi
 
 step "Security hardening from the app"

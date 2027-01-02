@@ -238,7 +238,7 @@ Unattended-Upgrade::Origins-Pattern {
   "origin=${distro_id},archive=${distro_codename}-updates";
   "origin=Docker";
   "origin=Tailscale"; // the tailscale package: the Dreamshift network node's engine
-  "origin=GitHub CLI";
+  "origin=gh"; // the GitHub CLI: its repository (cli.github.com) says Origin: gh, not its name
   "origin=. nodistro,label=.";
   "origin=Google LLC";
 };

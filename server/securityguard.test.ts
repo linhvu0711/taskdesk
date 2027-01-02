@@ -112,8 +112,51 @@ test('newsOf wakes the bot once if no scan has run since enabling it', () => {
   assert.equal(g.newsOf(null, missing.seen, late + 1, NOW).news, null);
   const recovered = g.newsOf(scanOf(late + 2, [], [{ proto: 'tcp', port: 22, exposure: 'open' }]), missing.seen, late + 2, NOW);
   assert.equal(recovered.seen.staleSent, undefined);
-  assert.equal(recovered.news, null, 'first real scan establishes port baseline after a missing-scan alert');
+  assert.deepEqual(recovered.news?.ports, ['tcp/22'], 'a port outside Dreamshift\'s own is news on the first real scan too');
   assert.equal(g.newsOf(null, recovered.seen, late + 3, NOW).news, null, 'briefly missing report after a fresh scan');
+});
+
+test('newsOf: Dreamshift\'s own ports never wake the bot, the first look reports any other open port', () => {
+  const own = g.ownPorts({});
+  const s = scanOf(NOW, [], [{ proto: 'tcp', port: 443, exposure: 'open' }, { proto: 'tcp', port: 8444, exposure: 'open' }, { proto: 'udp', port: 41642, exposure: 'open' }, { proto: 'tcp', port: 22, exposure: 'open' }, { proto: 'tcp', port: 5432, exposure: 'private' }]);
+  assert.deepEqual(g.newsOf(s, null, NOW, NOW, own).news?.ports, ['tcp/22'], 'public SSH the hardening left open is not swallowed as the baseline');
+  assert.ok(g.ownPorts({ TASKDESK_SIGNIN_PORT: '9444' }).has('tcp/9444'), 'a sign-in port of its own');
+  assert.ok(!g.ownPorts({ TASKDESK_SIGNIN_PORT: 'x' }).has('tcp/NaN'));
+});
+
+test('newsOf remembers findings and ports for a week: one missing scan does not wake the bot again', () => {
+  const own = g.ownPorts({});
+  const H = 3_600_000;
+  const with8080 = (at: number) => scanOf(at, [finding('a')], [{ proto: 'tcp', port: 8080, exposure: 'open' }]);
+  const one = g.newsOf(with8080(NOW), null, NOW, NOW, own);
+  assert.deepEqual(one.news?.ports, ['tcp/8080']);
+  assert.deepEqual(one.news?.act.map((f) => f.id), ['a']);
+  const gone = g.newsOf(scanOf(NOW + H, []), one.seen, NOW + H, NOW, own);
+  assert.equal(gone.news, null);
+  assert.equal(g.newsOf(with8080(NOW + 2 * H), gone.seen, NOW + 2 * H, NOW, own).news, null, 'back after one scan without it: not new');
+  const later = NOW + 8 * 24 * H;
+  const gone2 = g.newsOf(scanOf(later - H, []), gone.seen, later - H, NOW, own);
+  const back = g.newsOf(with8080(later), gone2.seen, later, NOW, own);
+  assert.deepEqual(back.news?.ports, ['tcp/8080'], 'gone for more than a week: new again');
+  assert.deepEqual(back.news?.act.map((f) => f.id), ['a']);
+  // A seen file from before the times: its lists count as seen at its scan.
+  const old = { act: ['a'], kev: [], ports: ['tcp/8080'], errors: '', scanAt: NOW };
+  assert.equal(g.newsOf(with8080(NOW + H), old, NOW + H, NOW, own).news, null, 'an old seen file keeps what it knew');
+  // A KEV finding that drops out for a scan does not wake the bot as newly known exploited.
+  const kev = (at: number) => scanOf(at, [finding('k', { kev: ['CVE-9'] })]);
+  const k1 = g.newsOf(kev(NOW), null, NOW, NOW, own);
+  const k2 = g.newsOf(scanOf(NOW + H, []), k1.seen, NOW + H, NOW, own);
+  assert.equal(g.newsOf(kev(NOW + 2 * H), k2.seen, NOW + 2 * H, NOW, own).news, null);
+});
+
+test('a reboot the bot asks for is the person\'s card unless the running kernel is known exploited', () => {
+  const r = g.actionRequest({ action: 'reboot', reason: 'new kernel installed' }) as Exclude<ReturnType<typeof g.actionRequest>, string>;
+  const kernel = (kev: string[]) => scanOf(NOW, [finding('kern', { kind: 'kernel', kev, fixed: ['6.8.0-163'] })]);
+  assert.equal(g.needsPerson(r, kernel([])), true, 'no emergency: the person decides');
+  assert.equal(g.needsPerson(r, null), true);
+  assert.equal(g.needsPerson(r, kernel(['CVE-9'])), false, 'a known exploited kernel: root takes it from the bot');
+  assert.equal(g.needsPerson(g.actionRequest({ action: 'rescan', reason: 'check' }) as typeof r, null), false);
+  assert.equal(g.needsPerson(g.actionRequest({ action: 'open-port', args: { port: 1, proto: 'tcp' }, reason: 'back' }) as typeof r, null), true);
 });
 
 test('the routes: settings by the person only, the bot made once, agents act as the bot, person-only steps become a card', async () => {
@@ -158,6 +201,12 @@ test('the routes: settings by the person only, the bot made once, agents act as 
   assert.equal((open.body as { asked: boolean }).asked, true);
   const card = store.getEvents(t.id).find((e) => e.kind === 'ask' && e.proposal?.kind === 'security-action');
   assert.ok(card, 'a card, no request');
+  store.patchEvent(t.id, card!.id, { answered: true });
+  const reboot = await callApi(agent, 'POST', '/api/server-security/action', { action: 'reboot', reason: 'kernel 6.8.0-163 is installed' });
+  assert.equal(reboot.status, 202);
+  assert.equal((reboot.body as { asked: boolean }).asked, true, 'a reboot outside an emergency: a card, no request root would refuse');
+  const rebootCard = store.getEvents(t.id).find((e) => e.kind === 'ask' && !e.answered && e.proposal?.kind === 'security-action');
+  assert.ok(rebootCard && rebootCard.kind === 'ask' && /restarts about a minute after your click/.test(rebootCard.context ?? ''));
   const mine = await callApi(ctx('ann'), 'POST', '/api/server-security/action', { action: 'open-port', args: { port: 8080, proto: 'tcp' }, reason: 'I want it back' });
   const mineReq = JSON.parse(fs.readFileSync(path.join(data, 'security', 'requests', `${(mine.body as { id: string }).id}.json`), 'utf8'));
   assert.equal(mineReq.by, 'person');

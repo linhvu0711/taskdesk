@@ -10,7 +10,7 @@
 //
 // The bot never gets root and never runs sudo: everything it changes goes through POST /api/server-security/action,
 // which root checks against its own scan (broker.mjs `decide`). A step only the person may take (open a port again,
-// start a container, a reboot outside an emergency) puts a card up instead (proposal kind `security-action`).
+// start a container, a reboot outside an emergency: `needsPerson`) puts a card up instead (proposal kind `security-action`).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -418,6 +418,17 @@ export const PERSON_ONLY_ACTIONS: readonly GuardAction[] = ['open-port', 'start-
 
 export type ActionRequest = { action: GuardAction; args: Record<string, string | number>; reason: string };
 
+/**
+ * Steps an agent cannot take itself, so its request becomes the person's card: the person-only ones, and a reboot
+ * outside an emergency (root takes a reboot from the bot only for a known exploited kernel, broker.mjs `decide`; the
+ * person's own click reboots at once). Pure.
+ */
+export function needsPerson(r: ActionRequest, scan: Scan | null): boolean {
+  if (PERSON_ONLY_ACTIONS.includes(r.action)) return true;
+  if (r.action !== 'reboot') return false;
+  return !scan?.findings.some((f) => f.kind === 'kernel' && f.kev.length > 0 && f.fixed.length > 0);
+}
+
 /** A request body → a checked request, or an error text. Args are plain short values only. Pure. */
 export function actionRequest(body: Record<string, unknown>): ActionRequest | string {
   if (!ACTIONS.includes(body.action as GuardAction)) return `action must be one of ${ACTIONS.join(', ')}`;
@@ -452,7 +463,7 @@ export function proposeGuardAction(taskId: string, r: ActionRequest): string {
   addEvent(taskId, {
     kind: 'ask',
     question: `Server Security: ${what}?`,
-    context: `${r.reason}\n\nOnly you can allow this step. Root checks it again before it runs (docs/server-security.md, "The broker").`,
+    context: `${r.reason}\n\n${r.action === 'reboot' ? 'The server restarts about a minute after your click. Chats that are working stop for the restart. ' : ''}Only you can allow this step. Root checks it again before it runs (docs/server-security.md, "The broker").`,
     options: [
       { label: 'Do it', reply: 'security-action-yes' },
       { label: 'Not now', reply: 'security-action-no' },
@@ -559,11 +570,47 @@ export function ensureSecurityBot(person: string | null, cwd: string, model: { p
 
 // ---- When to wake the bot ------------------------------------------------------------------------------------------
 
-export type Seen = { act: string[]; kev: string[]; ports: string[]; errors: string; staleSent?: number; scanAt?: number };
+export type Seen = {
+  act: string[];
+  kev: string[];
+  ports: string[];
+  errors: string;
+  staleSent?: number;
+  scanAt?: number;
+  /** When each act finding and open port was last in a scan (epoch ms). Missing in a seen file from before: `scanAt`. */
+  actAt?: Record<string, number>;
+  portsAt?: Record<string, number>;
+};
 export type News = { act: Finding[]; ports: string[]; errors: string[]; stale: boolean };
 
+/**
+ * How long the bot remembers a finding or an open port it was told about. A listener that is missing for one scan (its
+ * service restarted while the scan ran) or a finding that drops out for a few hours comes back without waking the bot
+ * again (the 2-week shadow comparison saw Dreamshift's own 8444/tcp woken seven times in ten days).
+ */
+export const SEEN_FOR_MS = 7 * 24 * 3_600_000;
+
+/**
+ * Dreamshift's own public ports (harden.sh allows them, docs/server-security.md): Headscale 443/tcp + 3478/udp, the
+ * Dreamshift network node 41642/udp, published pages 8443/tcp and the sign-in address (8444/tcp, TASKDESK_SIGNIN_PORT).
+ * They are intended by definition, so they never wake the bot. Every other open port does, also on the first look.
+ */
+export function ownPorts(env: NodeJS.ProcessEnv = process.env): Set<string> {
+  const signin = Number(env.DREAMSHIFT_SIGNIN_PORT ?? env.TASKDESK_SIGNIN_PORT);
+  return new Set(['tcp/443', 'udp/3478', 'udp/41642', 'tcp/8443', 'tcp/8444', ...(Number.isInteger(signin) && signin > 0 && signin < 65536 ? [`tcp/${signin}`] : [])]);
+}
+
+/** The last-seen times, kept for SEEN_FOR_MS; an old seen file's lists count as seen at its scan. Pure. */
+function seenTimes(at: Record<string, number> | undefined, list: string[], fallback: number | undefined, now: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const k of list) if (fallback !== undefined) out[k] = fallback;
+  for (const [k, t] of Object.entries(at ?? {})) if (typeof t === 'number') out[k] = Math.max(out[k] ?? 0, t);
+  for (const [k, t] of Object.entries(out)) if (now - t > SEEN_FOR_MS) delete out[k];
+  return out;
+}
+
 /** What is new since the bot last looked: act findings (KEV ones too), open ports, scan errors, a scan too old. Pure. */
-export function newsOf(scan: Scan | null, seen: Seen | null, now: number, enabledAt = now): { news: News | null; seen: Seen } {
+export function newsOf(scan: Scan | null, seen: Seen | null, now: number, enabledAt = now, own: Set<string> = ownPorts()): { news: News | null; seen: Seen } {
   const prev: Seen = seen ?? { act: [], kev: [], ports: [], errors: '' };
   const scanAt = scan?.at ?? prev.scanAt;
   const stale = now - (scanAt ?? enabledAt) > 3 * 3_600_000;
@@ -576,17 +623,19 @@ export function newsOf(scan: Scan | null, seen: Seen | null, now: number, enable
   const act = scan.findings.filter((f) => f.level === 'act');
   const ports = [...new Set(scan.ports.filter((p) => p.exposure === 'open').map((p) => `${p.proto}/${p.port}`))];
   const errors = scan.errors.join('\n');
-  const next: Seen = { act: act.map((f) => f.id), kev: act.filter((f) => f.kev.length).map((f) => f.id), ports, errors, scanAt: scan.at };
-  const had = new Set(prev.act);
+  const actAt = seenTimes(prev.actAt, prev.act, prev.scanAt, now);
+  const portsAt = seenTimes(prev.portsAt, prev.ports, prev.scanAt, now);
   const knownExploited = new Set(prev.kev);
   const news: News = {
-    act: act.filter((f) => !had.has(f.id) || (f.kev.length > 0 && !knownExploited.has(f.id))),
-    ports: ports.filter((p) => !prev.ports.includes(p)),
+    act: act.filter((f) => !(f.id in actAt) || (f.kev.length > 0 && !knownExploited.has(f.id))),
+    // The first look too: a port the hardening itself left open (public SSH) must not become the baseline unseen.
+    ports: ports.filter((p) => !(p in portsAt) && !own.has(p)),
     errors: errors && errors !== prev.errors ? scan.errors : [],
     stale: false,
   };
-  // The first scan establishes the port baseline (even after a stale missing-scan alert saved `seen`).
-  if (!seen || seen.scanAt === undefined) news.ports = [];
+  for (const f of act) actAt[f.id] = scan.at;
+  for (const p of ports) portsAt[p] = scan.at;
+  const next: Seen = { act: act.map((f) => f.id), kev: [...new Set([...act.filter((f) => f.kev.length).map((f) => f.id), ...prev.kev.filter((id) => id in actAt)])], ports, errors, scanAt: scan.at, actAt, portsAt };
   return { news: news.act.length || news.ports.length || news.errors.length ? news : null, seen: next };
 }
 
