@@ -95,9 +95,9 @@ host match, approvals, the in-page address check (`fillTab`) and the activity ro
   act in that world. What keeps the values from it is the scrub below, and while the scrub holds values the bridge
   refuses `Debugger.*` (pausing the fill's function to read its argument) and `Fetch.*` (reading or changing the sent
   request) to every agent client of the person.
-- Reconnects: when the extension reconnects or goes away, every client's sessions end (told with
-  `Target.detachedFromTarget`); a tab is offered for a fill again only after the client attached anew. When the
-  extension connects, the plain tunnel connections of that person's agents (below) are closed.
+- Reconnects: when the extension reconnects or goes away, the bridge ends the connection of every client; the browser
+  tool connects again with its next call and gets the chat's tabs back in new sessions. A tab is offered for a fill
+  again only after that. When the extension connects, the plain tunnel connections of that person's agents (below) are closed.
 - Scrub: before the first value is typed, the bridge's `Redactor` (the same as the server browser's, `cdpmux.ts`)
   replaces the password for 30 minutes and the one-time code for 10 minutes in every frame the bridge sends to any
   agent client of the person, and drops posted form bodies (`postData`, `postDataEntries`). The same scrub covers the

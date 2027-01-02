@@ -709,7 +709,9 @@ async function fakeExtension(opts: { tabs?: Tab[]; get?: () => Promise<Record<st
       query: async () => [],
       get: async () => null,
       async reload() {},
-      async remove() {},
+      async remove(id: number) {
+        tabs.splice(tabs.findIndex((t) => t.id === id), 1);
+      },
       onCreated: { addListener: (fn: (t: unknown) => void) => on.created.push(fn) },
       onUpdated: none,
       onRemoved: { addListener: (fn: (id: number) => void) => on.removed.push(fn) },
@@ -923,6 +925,23 @@ test('extension: a client that leaves while the debugger attaches does not leave
     await ext.flush();
     assert.deepEqual(ext.detached, [10], 'detached once the attach is done and no client is left');
     assert.equal(ext.commands.filter((c) => c.tabId === 10).length, 0, 'no command to the detached tab');
+  } finally {
+    ext.dispose();
+  }
+});
+
+test('extension: a tab whose agent left while it opened is closed again, not left blank', async () => {
+  const tabs: Tab[] = [];
+  const ext = await fakeExtension({ tabs });
+  try {
+    await ext.boot();
+    ext.sockets[0].open();
+    await ext.flush();
+    // The connection ends right after the order: its answer reaches nobody, so nobody would use or close the tab.
+    ext.sockets[0].receive({ cid: 1, label: 'Agent 1', id: 1, method: 'Target.createTarget', params: { url: 'about:blank' } });
+    ext.sockets[0].serverClose(1006, '');
+    await ext.flush();
+    assert.deepEqual(tabs, []);
   } finally {
     ext.dispose();
   }

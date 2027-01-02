@@ -13,6 +13,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'td-loginbridge-test-'));
 process.env.TASKDESK_DATA = TMP;
 
 const cb = await import('./chromebridge.ts');
+const { until } = await import('./testuntil.ts');
 const { pickTab } = await import('./loginfill.ts');
 
 test.after(() => {
@@ -191,15 +192,12 @@ test('bridgeFill: fills only a tab of the task\'s own connection, as its client,
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(await cb.bridgeTaskTab('alice', 'tA'), null);
   assert.equal(await cb.bridgeTaskTab('alice', 'tB'), null);
-  assert.ok(a.frames.some((f) => f.includes('extension_reconnected') && f.includes('"s1"')), 'the client hears its session ended');
+  await until('the server ends the connection, so the client connects again', () => a.ws.readyState === WebSocket.CLOSED && b.ws.readyState === WebSocket.CLOSED, 2000);
 
   // Task A's connection is gone: no tab on the computer any more.
-  a.ws.close();
-  await new Promise((r) => setTimeout(r, 40));
   assert.equal(await cb.bridgeTaskTab('alice', 'tA'), null);
   await assert.rejects(cb.bridgeFill('alice', 'tA', 'N1', { hosts: ['example.com'], password: PASSWORD, submit: false }), /no longer open/);
 
-  b.ws.close();
   ext.close();
   ext2.close();
   clientWss.close();

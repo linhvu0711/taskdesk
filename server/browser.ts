@@ -12,7 +12,7 @@
 import { hide, suggestFor } from './browserhistory.ts';
 import { clip as clipText } from '../shared/text/clip.ts';
 import { MacTunnelGuard, macAgentFilter } from './macrules.ts';
-import { attachBridgeClient, bridgeFill, bridgeTaskSig, bridgeTaskTab, chromeBridgeOnline, onChromeBridgeChange, verifyBridgeTaskSig } from './chromebridge.ts';
+import { attachBridgeClient, bridgeFill, bridgeTaskSig, bridgeTaskTab, chromeBridgeOnline, chromeBridgeReturning, onChromeBridgeChange, verifyBridgeTaskSig } from './chromebridge.ts';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -667,7 +667,7 @@ export async function startEndpoint(name: string, getMux: () => CdpMux | null, d
       // task reach only that task, never an agent that names another task.
       if (taskId !== undefined && !verifyBridgeTaskSig(person ?? null, taskId, u.searchParams.get('sig') ?? '')) return socket.destroy();
       wss.handleUpgrade(req, socket, head, (ws) => {
-        if (person !== undefined && chromeBridgeOnline(person).online) {
+        if (person !== undefined && (chromeBridgeOnline(person).online || chromeBridgeReturning(person))) {
           attachBridgeClient(person, ws, { taskId, label });
         } else if (macSock) {
           void attachMac(ws, macSock, person ?? null);

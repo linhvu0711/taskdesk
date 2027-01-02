@@ -81,6 +81,7 @@ import { changeStatsScript, parseRestore, parseSnapshot, restoreScript, snapshot
 import { CLOSE_WAIT_MS, clearClosing, closingNote, closingNow, continueNote, markClosing, parseWips, touchedOf, wipAllScript, wipLines, type WipAt } from './closing.ts';
 import type { CardQRef } from './store.ts';
 import { fillFromChat } from './cardqaflow.ts';
+import { taskPages } from './chromebridge.ts';
 import { browserExpected, browserFor, browserReady, macOnline, onHandBack, profileFor, sensitiveAfterTurn, setCallingTask, taskTab } from './browser.ts';
 import { checkWatches, COMMAND_TIMEOUT_MS, seenConnectors, WATCH_POLL_MS, type ConnectorSeen, type WatchDeps } from './cardwatch.ts';
 import { MCP_TOKEN_HEADER, issuedMcpToken, mcpTokenFor, openTurnMcpToken, personHome, restoreMcpToken } from './authz.ts';
@@ -3246,7 +3247,7 @@ async function taskServers(task: Task, run: Run, owner: Person | null, remote: b
       if (name === 'browser_mac') {
         // Each task gets its own upstream chrome-devtools-mcp connection (isolated selectedPage + per-tab claim cid),
         // while sharing the initialize/tools/list cache so tasks that never call browser_mac spawn nothing.
-        servers[name] = proxyServer(owner ? `${name}@${owner.id}@${task.id}` : `${name}@${task.id}`, cfg, os.homedir(), { cacheKey: 'browser_mac' });
+        servers[name] = proxyServer(owner ? `${name}@${owner.id}@${task.id}` : `${name}@${task.id}`, cfg, os.homedir(), { cacheKey: 'browser_mac', pages: taskPages(owner?.id ?? null, task.id) });
         continue;
       }
       // The server browser's own profiles (not browser_mac): the tabs this task's agent uses belong to this task.

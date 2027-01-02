@@ -621,10 +621,18 @@ async function onMessage(m) {
       case 'Target.createTarget': {
         const tab = await chrome.tabs.create({ url: params.url || 'about:blank', active: false })
         touchAgent(tab.id)
+        // The client left meanwhile (or the connection ended): nobody would ever use or close this tab.
+        const left = () => clients.get(cid) !== s && (chrome.tabs.remove(tab.id).catch(() => {}), true)
+        if (left()) return
         s.own.add(tab.id)
         acquireClaim(tab.id, cid, s.label, { url: params.url || 'about:blank' })
         const t = await targetForTab(tab.id)
-        if (!t) { releaseClaim(tab.id, cid); throw new Error('tab did not appear') }
+        if (left()) return
+        if (!t) {
+          releaseClaim(tab.id, cid)
+          await chrome.tabs.remove(tab.id).catch(() => {})
+          throw new Error('tab did not appear')
+        }
         acquireClaim(tab.id, cid, s.label, t)
         reply({ targetId: t.id })
         if (s.autoAttach) await virtualAttach(cid, t)

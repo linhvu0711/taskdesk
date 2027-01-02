@@ -76,11 +76,7 @@ export function rotateBridgeToken(person: string | null | undefined): string {
     try {
       b.ext.close(4001, 'token rotated');
     } catch {}
-    b.ext = null;
-    b.connectedAt = null;
-    b.tabCount = null;
-    b.extClaims = [];
-    b.claims.clear();
+    lostExtension(b, 'Your Chrome extension disconnected.');
     notify(person ?? null);
   }
   return token;
@@ -279,6 +275,12 @@ type ClientEntry = {
   /** Target.createTarget calls in flight: their tab's events may come before the reply, so those wait (`held`). */
   creating: number;
   held: Record<string, unknown>[];
+  /** Tabs of it that show a page's question (alert, confirm …): a failed new_page keeps those (`taskPages`). */
+  dialogs: Set<string>;
+  /** Tabs the extension was told this client may use (`giveTabs`) and has not announced to it yet. */
+  given: Set<string>;
+  /** Its answered Target.setAutoAttach, held until those are announced: a client takes it as "I know every tab now". */
+  ready?: () => void;
 };
 
 type PersonBridge = {
@@ -289,6 +291,8 @@ type PersonBridge = {
   extensionVersion: string;
   extensionId: string;
   connectedAt: number | null;
+  /** When the extension's connection last ended by itself (0: never, or the token was replaced): it is back in seconds. */
+  lostAt: number;
   tabCount: number | null;
   clients: Map<number, ClientEntry>;
   nextCid: number;
@@ -301,6 +305,10 @@ type PersonBridge = {
   /** Tabs a task's agent opened: task id -> targetIds. A later client of the same task (the agent's browser tool
    *  reconnects between calls) still sees and uses them; without this they stay open but are invisible. */
   created: Map<string, Set<string>>;
+  /** new_page calls that run now (`taskPages`): each collects the tabs its task's agent opens meanwhile. */
+  opening: Set<{ taskId: string; targets: Set<string> }>;
+  /** Tabs of a failed new_page that no connection could close: closed when the extension is back before `until`. */
+  left: Map<string, { taskId: string; until: number }>;
   nextCtl: number;
   /** Control requests to the extension waiting for its {ctlReply}. */
   ctl: Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>;
@@ -328,6 +336,7 @@ function bridgeOf(person: string | null | undefined): PersonBridge {
       extensionVersion: '',
       extensionId: '',
       connectedAt: null,
+      lostAt: 0,
       tabCount: null,
       clients: new Map(),
       nextCid: 1,
@@ -336,6 +345,8 @@ function bridgeOf(person: string | null | undefined): PersonBridge {
       shares: new Map(),
       shareOwner: new Map(),
       created: new Map(),
+      opening: new Set(),
+      left: new Map(),
       nextCtl: 1,
       ctl: new Map(),
       redactor: new Redactor(),
@@ -397,6 +408,9 @@ function ownTarget(b: PersonBridge, c: ClientEntry, targetId: string) {
   ids.add(targetId);
 }
 
+/** How long a client's Target.setAutoAttach waits for the tabs it was given (one another client drives never comes). */
+const ANNOUNCE_MS = 1500;
+
 type Frame = Record<string, unknown>;
 type Info = { targetId?: string; openerId?: string; type?: string };
 
@@ -422,12 +436,17 @@ function toClient(b: PersonBridge, c: ClientEntry, m: Frame) {
       c.creating = Math.max(0, c.creating - 1);
       if (res && typeof res.targetId === 'string') {
         ownTarget(b, c, res.targetId);
+        for (const o of b.opening) if (o.taskId === c.taskId) o.targets.add(res.targetId);
         touchTab(b, c, res.targetId);
         b.claims.acquire(res.targetId, c.cid, c.label, { targetId: res.targetId });
       }
       send(m);
       // The events of the new tab that came before this reply.
       if (!c.creating) for (const f of c.held.splice(0)) toClient(b, c, f);
+      return;
+    } else if (pend.method === 'Target.setAutoAttach' && c.given.size && !c.ready) {
+      const timer = setTimeout(() => c.ready?.(), ANNOUNCE_MS);
+      c.ready = () => (clearTimeout(timer), c.given.clear(), (c.ready = undefined), send(m));
       return;
     } else if (pend.method === 'Target.getTargets' && res && Array.isArray(res.targetInfos)) {
       return send({ ...m, result: { ...res, targetInfos: (res.targetInfos as Info[]).filter((t) => t.type !== 'page' || mayUse(b, c, t.targetId)) } });
@@ -444,6 +463,8 @@ function toClient(b: PersonBridge, c: ClientEntry, m: Frame) {
     // An event of a session: only sessions of this client's tabs; a child (frame, worker) belongs to its tab.
     const tid = c.sessions.get(sid);
     if (!tid) return;
+    if (method === 'Page.javascriptDialogOpening') c.dialogs.add(tid);
+    if (method === 'Page.javascriptDialogClosed') c.dialogs.delete(tid);
     if (method === 'Target.attachedToTarget' && params.sessionId) c.sessions.set(params.sessionId, tid);
     if (method === 'Target.detachedFromTarget' && params.sessionId) c.sessions.delete(params.sessionId);
     return send(m);
@@ -465,6 +486,9 @@ function toClient(b: PersonBridge, c: ClientEntry, m: Frame) {
     if (method === 'Target.attachedToTarget' && params.sessionId && t.targetId) {
       c.sessions.set(params.sessionId, t.targetId);
       c.tops.set(t.targetId, params.sessionId);
+      send(m);
+      if (c.given.delete(t.targetId) && !c.given.size) c.ready?.();
+      return;
     }
     return send(m);
   }
@@ -479,10 +503,17 @@ function toClient(b: PersonBridge, c: ClientEntry, m: Frame) {
   if (method === 'Target.targetDestroyed') {
     if (params.targetId) b.claims.release(params.targetId);
     if (!mayUse(b, c, params.targetId)) return;
+    // A page goes from the client's list when its session ends, and the extension does not always say that on its own.
+    const sessionId = c.tops.get(params.targetId!);
+    if (sessionId) {
+      c.sessions.delete(sessionId);
+      send({ method: 'Target.detachedFromTarget', params: { sessionId, targetId: params.targetId } });
+    }
     c.tops.delete(params.targetId!);
     c.own.delete(params.targetId!);
     if (c.taskId) b.created.get(c.taskId)?.delete(params.targetId!);
     c.via.delete(params.targetId!);
+    c.dialogs.delete(params.targetId!);
     return send(m);
   }
   send(m);
@@ -503,19 +534,11 @@ export function attachBridgeExtension(person: string | null, ws: WebSocket, orig
       b.ext.close(4000, 'replaced');
     } catch {}
   }
+  lostExtension(b, 'The Chrome extension reconnected.');
   b.ext = ws;
   b.alive = true;
   b.extensionId = /^chrome-extension:\/\/([a-p]{32})$/.exec(origin)?.[1] ?? '';
   b.connectedAt = Date.now();
-  b.extClaims = [];
-  b.claims.clear();
-  forgetSessions(b);
-  failCtl(b, 'The Chrome extension reconnected.');
-  // Re-announce currently connected clients so the extension knows their labels, and the tabs shared with them.
-  for (const c of b.clients.values()) {
-    ws.send(JSON.stringify({ cid: c.cid, helloClient: { label: c.label } }));
-    replayShares(b, c);
-  }
   ws.on('pong', () => {
     b.alive = true;
   });
@@ -577,32 +600,40 @@ export function attachBridgeExtension(person: string | null, ws: WebSocket, orig
   });
   ws.on('close', () => {
     if (b.ext !== ws) return;
-    failCtl(b, 'Your Chrome extension disconnected.');
-    forgetSessions(b);
-    b.ext = null;
-    b.connectedAt = null;
-    b.tabCount = null;
-    b.extClaims = [];
-    b.claims.clear();
+    lostExtension(b, 'Your Chrome extension disconnected.');
+    b.lostAt = Date.now();
     notify(person);
   });
   ws.on('error', () => {});
+  for (const [targetId, { taskId }] of b.left) void closeLeft(b, taskId, targetId);
   notify(person);
 }
 
-/** The extension went away or was replaced: no client keeps a session of the old one (the sessions, the tab each top
- *  session stands for, calls waiting for an answer). Each client is told its tab sessions ended, so it attaches again. */
-function forgetSessions(b: PersonBridge) {
-  for (const c of b.clients.values()) {
-    for (const sessionId of c.tops.values()) if (c.ws.readyState === WebSocket.OPEN) c.ws.send(JSON.stringify({ method: 'Target.detachedFromTarget', params: { sessionId, reason: 'extension_reconnected' } }));
-    c.sessions.clear();
-    c.tops.clear();
-    c.pending.clear();
-    c.creating = 0;
-    c.held = [];
-  }
-  for (const f of b.internal.values()) f({ error: { code: -32000, message: 'Your Chrome extension disconnected.' } });
+/** The extension went away or was replaced, and with it all it knew of the clients: their sessions, the tabs they
+ *  opened, and that they asked to hear about tabs (Target.setDiscoverTargets, setAutoAttach). Nothing of that can be
+ *  used again, so every client's connection ends here: its calls in flight fail at once, and its next call connects
+ *  anew, asks again and gets its task's tabs back (`giveTabs`). */
+function lostExtension(b: PersonBridge, message: string) {
+  failCtl(b, message);
+  for (const c of b.clients.values()) c.ws.close(1012, 'the Chrome extension disconnected');
+  b.clients.clear();
+  b.claims.clear();
+  b.extClaims = [];
+  b.ext = null;
+  b.connectedAt = null;
+  b.tabCount = null;
+  b.lostAt = 0;
+  for (const f of [...b.internal.values()]) f({ error: { code: -32000, message } });
   b.internal.clear();
+}
+
+/** How long a new client waits for an extension whose connection just ended (it tries again after 3 s). */
+const RETURN_MS = 10_000;
+const returnsIn = (b: PersonBridge | undefined) => (b?.lostAt ? Math.max(0, b.lostAt + RETURN_MS - Date.now()) : 0);
+
+/** Whether `person`'s extension lost its connection a moment ago and most likely comes right back. */
+export function chromeBridgeReturning(person: string | null | undefined): boolean {
+  return returnsIn(bridges.get(keyOf(person))) > 0;
 }
 
 /** The relay's own port, which the desktop app's Chrome relay adds to what it forwards (electron/chromerelay.cjs). */
@@ -684,18 +715,17 @@ export function attachBridgeClient(person: string | null, ws: WebSocket, opts: {
   const b = bridgeOf(person);
   const cid = b.nextCid++;
   const label = clip(opts.label || opts.taskId || `agent #${cid}`, 80);
-  const entry: ClientEntry = { cid, ws, label, taskId: opts.taskId, pending: new Map(), sessions: new Map(), tops: new Map(), own: new Set(), via: new Map(), creating: 0, held: [] };
-  b.clients.set(cid, entry);
-  if (b.ext?.readyState === WebSocket.OPEN) {
-    b.ext.send(JSON.stringify({ cid, helloClient: { label } }));
-    replayShares(b, entry);
-  }
+  const entry: ClientEntry = { cid, ws, label, taskId: opts.taskId, pending: new Map(), sessions: new Map(), tops: new Map(), own: new Set(), via: new Map(), creating: 0, held: [], dialogs: new Set(), given: new Set() };
+  // Its messages wait until the extension is there and knows the task's tabs, so its first list of pages has them all.
+  let early: WebSocket.RawData[] | null = [];
 
   const fail = (id: unknown, message: string) => {
     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ id, error: { code: -32000, message: b.redactor.scrubValue(message) } }));
   };
 
-  ws.on('message', (raw) => {
+  const onMessage = (raw: WebSocket.RawData) => {
+    if (early) return void early.push(raw);
+    if (b.clients.get(cid) !== entry) return; // its connection is ending (lostExtension)
     const f = macAgentFilter(raw.toString());
     if (f.reply) {
       if (ws.readyState === WebSocket.OPEN) ws.send(f.reply);
@@ -748,13 +778,17 @@ export function attachBridgeClient(person: string | null, ws: WebSocket, opts: {
         entry.creating++;
         entry.pending.set(rid, { method });
       }
-    } else if (method === 'Target.getTargets' || method === 'Target.getTargetInfo') {
+    } else if (method === 'Target.getTargets' || method === 'Target.setAutoAttach' || method === 'Target.getTargetInfo') {
       if (rid !== undefined) entry.pending.set(rid, { method });
     } else if (method === 'Target.detachFromTarget') {
       const sid = typeof params.sessionId === 'string' ? params.sessionId : '';
       const targetId = sid ? entry.sessions.get(sid) : undefined;
       if (sid) entry.sessions.delete(sid);
-      if (targetId && entry.tops.get(targetId) === sid) entry.tops.delete(targetId);
+      if (targetId && entry.tops.get(targetId) === sid) {
+        entry.tops.delete(targetId);
+        // Chrome says so too, and the extension does not: a client that closes a page waits for it.
+        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ method: 'Target.detachedFromTarget', params: { sessionId: sid, targetId } }));
+      }
       if (targetId) b.claims.release(targetId, cid);
     }
 
@@ -762,7 +796,8 @@ export function attachBridgeClient(person: string | null, ws: WebSocket, opts: {
     // as another client (cid), reload or end the extension's sessions, or share the person's tabs with itself.
     const { cid: _c, label: _l, reload: _r, clientGone: _g, helloClient: _h, ctl: _k, ctlReply: _kr, listTabs: _lt, shareTab: _s, unshareTab: _u, wakeTab: _w, ...frame } = m as Record<string, unknown>;
     b.ext.send(JSON.stringify({ ...frame, cid, label }));
-  });
+  };
+  ws.on('message', onMessage);
 
   const end = () => {
     if (!b.clients.delete(cid)) return;
@@ -771,6 +806,18 @@ export function attachBridgeClient(person: string | null, ws: WebSocket, opts: {
   };
   ws.on('close', end);
   ws.on('error', end);
+
+  void (async () => {
+    for (const end = Date.now() + returnsIn(b); b.ext?.readyState !== WebSocket.OPEN && Date.now() < end; ) await new Promise((r) => setTimeout(r, 100));
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (b.ext?.readyState !== WebSocket.OPEN) return ws.close(1013, 'Chrome extension offline');
+    b.clients.set(cid, entry);
+    b.ext.send(JSON.stringify({ cid, helloClient: { label } }));
+    await giveTabs(b, entry);
+    const waiting = early ?? [];
+    early = null;
+    for (const raw of waiting) onMessage(raw);
+  })();
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -806,15 +853,24 @@ function ctlRequest<T>(b: PersonBridge, req: Record<string, unknown>): Promise<T
 
 const NOT_CONNECTED = 'Your Chrome extension is not connected. Open Settings › Agent browser › Your Chrome to connect Chrome.';
 
-function replayShares(b: PersonBridge, c: ClientEntry) {
-  const map = c.taskId ? b.shares.get(c.taskId) : undefined;
-  if (!map) return;
-  for (const tabId of map.keys()) {
-    // A tab closed meanwhile is forgotten; one in another agent's hands stays shared and shows up once it is free.
-    ctlRequest(b, { cid: c.cid, shareTab: tabId }).catch((e: Error) => {
-      if (/^No tab/.test(e.message)) dropShare(b, tabId);
-    });
+/** Tells the extension which tabs a new client may use: the ones its task's agent opened before (on an earlier
+ *  connection; to the extension they are like shared ones) and the person's tabs shared with the task. */
+async function giveTabs(b: PersonBridge, c: ClientEntry) {
+  const own = c.taskId ? b.created.get(c.taskId) : undefined;
+  const shared = c.taskId ? b.shares.get(c.taskId) : undefined;
+  if (!own?.size && !shared?.size) return;
+  const ids = new Set<number>();
+  for (const t of await extTabs(b).catch(() => [])) {
+    const was = b.shareOwner.get(t.id) === c.taskId ? shared?.get(t.id) : undefined;
+    // Another Chrome, or Chrome after a restart, gives the same tab id to another page: never that one.
+    if (was && t.targetId && was !== t.targetId) dropShare(b, t.id);
+    else if (was) ids.add(t.id);
+    if (t.targetId && own?.has(t.targetId) && !((b.left.get(t.targetId)?.until ?? 0) > Date.now())) ids.add(t.id);
   }
+  // A tab closed meanwhile is forgotten; one in another agent's hands stays shared and shows up once it is free.
+  await Promise.all([...ids].map((tabId) => ctlRequest<{ targetId?: string }>(b, { cid: c.cid, shareTab: tabId }).then((t) => void (t?.targetId && c.given.add(t.targetId)), (e: Error) => {
+    if (/^No tab/.test(e.message)) dropShare(b, tabId);
+  })));
 }
 
 function dropShare(b: PersonBridge, tabId: number) {
@@ -898,6 +954,12 @@ export async function unshareChromeTab(person: string | null | undefined, taskId
   if (owner && owner !== taskId) throw status('This tab is shared with another chat; only that chat can unshare it.', 403);
   const targetId = b.shares.get(taskId)?.get(tabId);
   const wasShared = !!owner;
+  const own = !!targetId && !!b.created.get(taskId)?.has(targetId);
+  if (own) {
+    // A tab the task's agent opened stays its own, with its sessions; the extension may know it as a shared one (giveTabs).
+    dropShare(b, tabId);
+    return { ok: true, wasShared };
+  }
   for (const c of b.clients.values()) {
     if (c.taskId !== taskId) continue;
     // The extension detaches first (its detachedFromTarget reaches the client), then the server forgets the sessions.
@@ -1000,6 +1062,85 @@ function callerAs(b: PersonBridge, c: ClientEntry, targetId: string): { cdp: Cdp
     done: () => {
       for (const id of mine) b.internal.delete(id);
       cdp.failAll('done');
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// What chrome-devtools-mcp leaves open (mcpproxy.ts `pages`): it never closes its last page, and a new_page that fails
+// before it knows the tab, or whose tab is its only one, leaves that tab in the person's Chrome.
+
+const CLOSE_MS = 5000;
+const LEFT_MS = 60_000;
+
+/** Target.closeTarget as `cid`, one of Dreamshift's own calls. */
+async function closeAs(b: PersonBridge, cid: number, label: string, targetId: string): Promise<boolean> {
+  const id = `${INTERNAL_ID}${crypto.randomBytes(8).toString('hex')}`;
+  const r = await new Promise<Record<string, unknown>>((resolve) => {
+    const timer = setTimeout(() => resolve({ error: 'timeout' }), CLOSE_MS);
+    b.internal.set(id, (f) => (clearTimeout(timer), resolve(f)));
+    b.ext!.send(JSON.stringify({ id, method: 'Target.closeTarget', params: { targetId }, cid, label }));
+  });
+  b.internal.delete(id);
+  return !r.error;
+}
+
+/** Closes a tab `taskId`'s agent opened, as the client that has it. Never a tab of the person. */
+async function closeOwnTab(b: PersonBridge, taskId: string, targetId: string): Promise<boolean> {
+  if (!b.created.get(taskId)?.has(targetId)) return false;
+  const c = [...b.clients.values()].reverse().find((x) => x.taskId === taskId);
+  if (c && b.ext?.readyState === WebSocket.OPEN) return closeAs(b, c.cid, c.label, targetId);
+  return closeLeft(b, taskId, targetId);
+}
+
+/** Closes a tab of `taskId` that no client has any more (the extension's connection ended while it opened), as a client
+ *  of Dreamshift's own. Without an extension, or with another Chrome's, it stays in `b.left` for one that connects within
+ *  `LEFT_MS`. Later, or once the person looks at it, it stays open and the chat gets it back (`giveTabs`). */
+async function closeLeft(b: PersonBridge, taskId: string, targetId: string): Promise<boolean> {
+  const until = b.left.get(targetId)?.until ?? Date.now() + LEFT_MS;
+  if (until <= Date.now()) return b.left.delete(targetId), false;
+  b.left.set(targetId, { taskId, until });
+  if (b.ext?.readyState !== WebSocket.OPEN) return false;
+  const cid = b.nextCid++;
+  const label = 'Dreamshift';
+  try {
+    const tab = (await extTabs(b)).find((t) => t.targetId === targetId);
+    if (!tab) return false;
+    if (tab.active) return b.left.delete(targetId), false;
+    b.ext.send(JSON.stringify({ cid, helloClient: { label } }));
+    await ctlRequest(b, { cid, shareTab: tab.id });
+    const closed = await closeAs(b, cid, label, targetId);
+    if (b.ext?.readyState === WebSocket.OPEN) b.ext.send(JSON.stringify({ cid, clientGone: true }));
+    if (!closed) return false;
+  } catch {
+    return false; // the extension went away again: the next one
+  }
+  b.left.delete(targetId);
+  b.created.get(taskId)?.delete(targetId);
+  return true;
+}
+
+/** The page calls of `taskId`'s browser_mac that need a hand (ProxyOpts.pages). */
+export function taskPages(person: string | null | undefined, taskId: string) {
+  const b = bridgeOf(person);
+  return {
+    /** Around one new_page: `failed` closes the tabs it opened, but not one whose page asks something. */
+    opening() {
+      const o = { taskId, targets: new Set<string>() };
+      b.opening.add(o);
+      return {
+        done: () => void b.opening.delete(o),
+        async failed(): Promise<boolean> {
+          const asks = (t: string) => [...b.clients.values()].some((c) => c.dialogs.has(t));
+          const closed = await Promise.all([...o.targets].filter((t) => !asks(t)).map((t) => closeOwnTab(b, taskId, t)));
+          return closed.includes(true);
+        },
+      };
+    },
+    /** Closes the one page chrome-devtools-mcp has left, when the task's agent opened it. */
+    async closeLast(): Promise<boolean> {
+      const has = new Set([...b.clients.values()].filter((c) => c.taskId === taskId).flatMap((c) => [...c.tops.keys()]));
+      return has.size === 1 && closeOwnTab(b, taskId, [...has][0]);
     },
   };
 }

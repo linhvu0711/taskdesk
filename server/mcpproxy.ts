@@ -658,7 +658,44 @@ export type ProxyOpts = {
   tabs?: { task: string; mark: (task: string | null, tool?: string) => void };
   /** Shared cache key for initialize / tools/list when each task uses its own upstream process (e.g. browser_mac). */
   cacheKey?: string;
+  /** browser_mac: closes what chrome-devtools-mcp leaves open in the person's Chrome (chromebridge.ts `taskPages`). */
+  pages?: { opening: () => { done: () => void; failed: () => Promise<boolean> }; closeLast: () => Promise<boolean> };
 };
+
+/** chrome-devtools-mcp refuses to close its last page, and says so in close_page's description. */
+const LAST_PAGE = /The last open page cannot be closed\.( It is fine to keep it open\.)?/;
+const textResult = (text: string, isError = false) => ({ content: [{ type: 'text', text }], ...(isError ? { isError } : {}) });
+
+/** A page call with `pages`: a new_page that fails leaves no tab behind, close_page also closes the last page, and
+ *  the tool list says so. */
+async function withPages<R extends { result?: unknown }>(pages: NonNullable<ProxyOpts['pages']>, m: Req, run: () => Promise<R>): Promise<R> {
+  if (m.method === 'tools/list') {
+    const r = await run();
+    const list = r.result as { tools?: { name: string; description?: string }[] } | undefined;
+    return list?.tools ? { ...r, result: { ...list, tools: list.tools.map((t) => (t.name === 'close_page' ? { ...t, description: t.description?.replace(LAST_PAGE, '').trim() } : t)) } } : r;
+  }
+  const tool = m.method === 'tools/call' ? (m.params as ToolCall | undefined)?.name : undefined;
+  if (tool === 'close_page') {
+    const r = await run();
+    const refused = (r.result as ToolResult | undefined)?.content?.some((c) => LAST_PAGE.test(c.text ?? ''));
+    return refused && (await pages.closeLast()) ? { ...r, result: textResult('Closed the page. No page is open now; new_page opens one.') } : r;
+  }
+  if (tool !== 'new_page') return run();
+  const o = pages.opening();
+  try {
+    const r = await run();
+    const res = r.result as ToolResult | undefined;
+    if (!res?.isError || !(await o.failed())) return r;
+    // Without its list of pages, which still names the closed tab.
+    const error = (res.content ?? []).map((c) => c.text ?? '').join('\n').replace(/^## Pages\n(\d+: .*\n?)*/m, '').trim();
+    return { ...r, result: textResult(`${error}\nThe new tab was closed again.`, true) };
+  } catch (e) {
+    await o.failed();
+    throw e;
+  } finally {
+    o.done();
+  }
+}
 
 /**
  * The kit's own entry for a connector of this computer (`connectors.json`: its account, email, scopes …), or '' when
@@ -802,22 +839,23 @@ export function proxyServer(name: string, config: McpServerConfig, cwd = os.home
               m = { ...m, params: { ...m.params, arguments: { ...call.arguments, pageId: page } } };
             }
           }
-          return answer(key, cacheKey, name, cfg, cwd, m, ac.signal);
+          const ask = () => answer(key, cacheKey, name, cfg, cwd, m, ac.signal);
+          return opts.pages ? withPages(opts.pages, m, ask) : ask();
         };
         const run = (): Promise<Awaited<ReturnType<typeof answer>>> => {
-          if (!tabs || m.method !== 'tools/call') return dispatch();
+          if (m.method !== 'tools/call' || (!tabs && !(opts.pages && call?.name === 'new_page'))) return dispatch();
           // One call at a time per browser, so every tab a call touches belongs to its task (chrome-devtools-mcp
-          // runs its tools one at a time anyway).
+          // runs its tools one at a time anyway). With `pages` only new_page: each knows the tab it opened itself.
           const prev = callChains.get(key) ?? Promise.resolve();
           const mine = prev
             .catch(() => {})
             .then(async () => {
               if (ac.signal.aborted) throw ac.signal.reason ?? new Error('Cancelled');
-              tabs.mark(tabs.task, call?.name);
+              tabs?.mark(tabs.task, call?.name);
               try {
                 return await dispatch();
               } finally {
-                tabs.mark(null);
+                tabs?.mark(null);
               }
             });
           const tail = mine.catch(() => {});

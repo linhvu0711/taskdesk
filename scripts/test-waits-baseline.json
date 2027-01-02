@@ -28,7 +28,7 @@
   "server/kit.test.ts": 1,
   "server/livebatch.test.ts": 2,
   "server/localaccounts.test.ts": 1,
-  "server/loginbridge.test.ts": 7,
+  "server/loginbridge.test.ts": 6,
   "server/loginsmac.test.ts": 8,
   "server/macagentmove.test.ts": 1,
   "server/macagentwait.test.ts": 3,

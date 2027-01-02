@@ -3,6 +3,9 @@ paths:
   - "server/chromestore.ts"
   - "server/chromestore.test.ts"
   - "server/chromebridge.ts"
+  - "server/chromebridge-reconnect.test.ts"
+  - "server/mcpproxy.ts"
+  - "server/mcpproxypages.test.ts"
   - "server/routes/browser.ts"
   - "chrome-extension/extension/**"
   - "electron/chromerelay.cjs"
@@ -35,4 +38,14 @@ paths:
 - Store items: `CHROME_STORE_ID`, `CHROME_BETA_ID` (servers point to it once it has a version live, `betaLive`), and `LEGACY_STORE_ID` (the first item, gone from
   the store): a connected legacy extension is `legacyExtension` in the bridge status and the Your Chrome row asks to
   install the new one. The repo's manifest says `1000.0.0` (a developer install has every feature).
-- Tests: `server/chromestore.test.ts` (also: the repo's manifest has every gated feature), `server/chromebridge.test.ts` (the extension's background.js runs there against one fake chrome API and WebSocket, `fakeExtension`: a new background fix gets one short test on it, no harness of its own), `scripts/chrome-store.test.mjs`.
+- A reconnect of the extension (`lostExtension` in `server/chromebridge.ts`): the extension forgets its clients when its
+  connection ends, so the server ends every client's connection too (1012), never keeps one on the new extension. The
+  browser tool connects again with its next call; that call waits up to `RETURN_MS` for the extension
+  (`chromeBridgeReturning`), and every new client of a chat first gets the chat's tabs (opened or shared) back
+  (`giveTabs`), before its `Target.setAutoAttach` is answered. This uses only messages every store version knows.
+- The browser tool never closes the last page it has and leaves the tab of a failed `new_page` open. `withPages` in
+  `server/mcpproxy.ts` does both through `taskPages`: only tabs this chat opened, never one the person shared. A chat's
+  `new_page` calls run one at a time, so a failed one never closes another's tab; a tab it could not close because the
+  extension was away is closed when the extension is back within a minute (`closeLeft`), unless the person looks at it.
+- Tests: `server/chromebridge-reconnect.test.ts`, `server/mcpproxypages.test.ts` (the words of the pinned browser tool it
+  reads), `server/chromestore.test.ts` (also: the repo's manifest has every gated feature), `server/chromebridge.test.ts` (the extension's background.js runs there against one fake chrome API and WebSocket, `fakeExtension`: a new background fix gets one short test on it, no harness of its own), `scripts/chrome-store.test.mjs`.
