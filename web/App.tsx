@@ -9619,15 +9619,6 @@ export function App() {
           pageView
         ) : creating ? (
           <>
-          {phone && (
-            <header className="phone-new-head">
-              <Button variant="ghost" size="sm" className="phone-back" onClick={() => setCreating(false)} aria-label={tr("Back to the chats")}>
-                <I.back />
-                <span>{tr("Chats")}</span>
-              </Button>
-              <span className="phone-new-title">{tr("New chat")}</span>
-            </header>
-          )}
           <NewSession
             onCancel={() => setCreating(false)}
             waiting={waiting}

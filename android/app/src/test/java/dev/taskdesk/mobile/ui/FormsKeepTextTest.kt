@@ -14,6 +14,9 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -60,8 +63,8 @@ class FormsKeepTextTest {
                 NewTaskScreen(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), {}, false, null, false, false, null, onBack = {}, onDictate = { _, _ -> }, onStart = {})
             }
         }
-        compose.onNodeWithContentDescription("Attach").performClick()
-        compose.onNodeWithText("File").performClick()
+        compose.onNodeWithContentDescription("Files and options").performClick()
+        compose.onNodeWithContentDescription("File").performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("plan.pdf").assertExists()
         turn.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("plan.pdf").assertExists()
@@ -74,12 +77,13 @@ class FormsKeepTextTest {
         turn.setContent {
             NewTaskScreen(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), {}, false, null, false, false, null, onBack = {}, onDictate = { _, _ -> }, onStart = {}, startRepeat = true)
         }
-        compose.onNodeWithText("Every weekday 9:00").performClick()
+        compose.onNodeWithText("Every weekday 9:00").performClick() // the chip over the box opens the + sheet
+        compose.onAllNodesWithText("Every weekday 9:00").onLast().performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("Every day").performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("Done").performSemanticsAction(SemanticsActions.OnClick)
-        compose.onNodeWithText("Every day 9:00").assertExists()
+        compose.onAllNodesWithText("Every day 9:00").onFirst().assertExists()
         turn.emulateSavedInstanceStateRestore()
-        compose.onNodeWithText("Every day 9:00").assertExists()
+        compose.onAllNodesWithText("Every day 9:00").onFirst().assertExists()
     }
 
     /** The form for a new webhook stays open, with what is typed. */
@@ -112,8 +116,9 @@ class FormsKeepTextTest {
             NewTaskScreen(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), {}, false, null, false, false, null, onBack = {}, onDictate = { _, _ -> }, onStart = {},
                 onCreateProject = { _, _, _, _, _ -> null })
         }
-        compose.onNodeWithText("No project").performClick()
-        compose.onNodeWithText("New project…").performClick()
+        compose.onNodeWithContentDescription("Files and options").performClick()
+        compose.onNodeWithText("No project").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("New project…").performSemanticsAction(SemanticsActions.OnClick)
         compose.onNode(hasSetTextAction() and hasText("Project name")).performTextInput("Taxes 2026")
         turn.emulateSavedInstanceStateRestore()
         compose.onNode(hasSetTextAction() and hasText("Taxes 2026")).assertExists()

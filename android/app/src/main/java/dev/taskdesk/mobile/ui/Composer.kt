@@ -90,25 +90,17 @@ internal val FilesSaver = Saver<List<Uri>, ArrayList<String>>(save = { ArrayList
 fun AttachButton(files: List<Uri>, onFiles: (List<Uri>) -> Unit, enabled: Boolean = true, onFolderRef: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
-    // Kept while the camera is open: turning the phone there restarts the activity before the photo comes back.
-    var shot by rememberSaveable { mutableStateOf<Uri?>(null) }
-    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { if (it.isNotEmpty()) onFiles(files + it) }
-    val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onFiles(files + it) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> shot?.let { if (ok) onFiles(files + it) } }
-    fun takePhoto() { val u = cameraUri(ctx); shot = u; camera.launch(u) }
-    // The app declares CAMERA (the pairing scanner), so Android lets the camera app start only once it is granted.
-    val allowCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) takePhoto() }
+    val from = rememberAttachSources(files, onFiles)
     Box {
         IconButton(onClick = { menu = true }, enabled = enabled) { Icon(Glyphs.Attach, tr("Attach")) }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text(tr("Photos and videos")) }, onClick = {
-                menu = false; photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                menu = false; from.photos()
             })
             DropdownMenuItem(text = { Text(tr("Camera")) }, onClick = {
-                menu = false
-                if (cameraAllowed(ctx)) takePhoto() else allowCamera.launch(Manifest.permission.CAMERA)
+                menu = false; from.camera()
             })
-            DropdownMenuItem(text = { Text(tr("File")) }, onClick = { menu = false; docs.launch(arrayOf("*/*")) })
+            DropdownMenuItem(text = { Text(tr("File")) }, onClick = { menu = false; from.files() })
             if (onFolderRef != null) DropdownMenuItem(text = { Text(tr("Reference a folder")) }, onClick = { menu = false; onFolderRef() })
             // An image or file on the clipboard (copied in another app): the same as pasting it into the box.
             if (menu && Paste.clipboardHasFile(ctx)) DropdownMenuItem(text = { Text(tr("Paste")) }, onClick = {
@@ -118,6 +110,27 @@ fun AttachButton(files: List<Uri>, onFiles: (List<Uri>) -> Unit, enabled: Boolea
             })
         }
     }
+}
+
+/** Where a file comes from: opened by the paperclip's menu (AttachButton) and by New chat's + sheet (NewTaskScreen). */
+internal class AttachSources(val photos: () -> Unit, val camera: () -> Unit, val files: () -> Unit)
+
+@Composable
+internal fun rememberAttachSources(files: List<Uri>, onFiles: (List<Uri>) -> Unit): AttachSources {
+    val ctx = LocalContext.current
+    // Kept while the camera is open: turning the phone there restarts the activity before the photo comes back.
+    var shot by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { if (it.isNotEmpty()) onFiles(files + it) }
+    val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onFiles(files + it) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> shot?.let { if (ok) onFiles(files + it) } }
+    fun takePhoto() { val u = cameraUri(ctx); shot = u; camera.launch(u) }
+    // The app declares CAMERA (the pairing scanner), so Android lets the camera app start only once it is granted.
+    val allowCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) takePhoto() }
+    return AttachSources(
+        photos = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+        camera = { if (cameraAllowed(ctx)) takePhoto() else allowCamera.launch(Manifest.permission.CAMERA) },
+        files = { docs.launch(arrayOf("*/*")) },
+    )
 }
 
 /** A new file in the cache folder the camera app writes into (through the FileProvider). */
@@ -349,6 +362,9 @@ fun ReplyBox(
     onRemoveImage: ((Int) -> Unit)? = null,
     /** Optional model trigger pill rendered in the composer bar. */
     modelTrigger: (@Composable () -> Unit)? = null,
+    /** In the paperclip's place (New chat's +). */
+    leading: (@Composable () -> Unit)? = null,
+    sendLabel: String = tr("Send"),
 ) {
     val ctx = LocalContext.current
     ShowsRecordingBox(box)
@@ -368,7 +384,7 @@ fun ReplyBox(
             RecordingBar(r, rec.level, onCancel = Recordings::end, onText = { Recordings.end(); onDictate(it) }, onSend = { Recordings.end(); onVoice(it) }, live = rec.live, started = rec.started)
         } else {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
-                AttachButton(files, onFiles, enabled = canSend, onFolderRef = onFolderRef)
+                if (leading != null) leading() else AttachButton(files, onFiles, enabled = canSend, onFolderRef = onFolderRef)
                 PasteField(
                     text = text,
                     onText = onText,
@@ -384,7 +400,7 @@ fun ReplyBox(
                         },
                 )
                 if (voice && text.isBlank() && files.isEmpty()) MicButton(canSend && Recordings.owner.mayStart(box), false) { Recordings.start(ctx, box) }
-                else IconButton(enabled = canSend && (text.isNotBlank() || files.isNotEmpty()), onClick = send) { Icon(Icons.AutoMirrored.Filled.Send, tr("Send")) }
+                else IconButton(enabled = canSend && (text.isNotBlank() || files.isNotEmpty()), onClick = send) { Icon(Icons.AutoMirrored.Filled.Send, sendLabel) }
             }
         }
     }

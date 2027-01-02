@@ -5,7 +5,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import dev.taskdesk.mobile.RecordOwner
 import dev.taskdesk.mobile.Store
 import org.junit.After
@@ -57,12 +56,12 @@ class NewTaskVoiceTest {
         compose.onNodeWithContentDescription("Send voice message").performClick()
         val why = compose.onNodeWithText("A chat that repeats needs written words: wait for the dictated text, or turn Repeat off.")
         why.assertExists()
-        compose.onNodeWithText("Start").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Start").assertIsNotEnabled()
         assertEquals(emptyList<NewTask>(), started)
 
         compose.runOnIdle { written("summarize my unread mail") }
         why.assertDoesNotExist()
-        compose.onNodeWithText("Start").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Start").performClick()
         assertEquals("Every morning: summarize my unread mail" to "0 9 * * 1-5", started.single().let { it.prompt to it.repeatCron })
     }
 }

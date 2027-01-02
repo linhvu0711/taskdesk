@@ -615,6 +615,11 @@ voice_shots2() { # queued reply in the chat; the tap-to-record mic on the new ta
   shot 22-queued-send-now 8 -demoOpen demo-queued
   shot 23-new-task-mic 8 -demoNew 1
   shot 25-new-task-locked 8 -demoNew 1 -demoNewVoice locked
+  new_chat_shots
+}
+new_chat_shots() { # New chat (NewTaskView.swift): the sheet behind the +, the Bot side
+  shot 25b-new-task-options 8 -demoNew 1 -demoNewOptions 1
+  shot 25c-new-task-bot 8 -demoNew 1 -demoNewBot 1
 }
 chat_scenario_tests() {
   local result="$DATA/chat-scenarios.xcresult"
@@ -916,10 +921,24 @@ model_shots() { # the model picker (ModelPicker.swift): ♥, then the Claude tab
   done
   shot 85-model-picker 16 -demoOpen demo-ask -demoModels 1 -demoModelTab fav
   shot 86-model-picker-claude 16 -demoOpen demo-ask -demoModels 1 -demoModelTab claude
-  # New task (NewTaskView.swift): the Model row with a model and its options, then its picker.
+  new_chat_model_shots
+}
+new_chat_model_shots() { # New chat with a picked model (its chip), then the picker in the + sheet
   shot 87-new-task-model 8 -demoNew 1 -demoNewModel claude/opus
   shot 88-new-task-model-picker 12 -demoNew 1 -demoNewModel claude/opus -demoNewModels 1 -demoModelTab claude
 }
+# SHOTS_ONLY=newchat: New chat empty, recording, the sheet behind its +, the Bot side, a picked model; then dark mode.
+if [ "${SHOTS_ONLY:-}" = newchat ]; then
+  shot 23-new-task-mic 8 -demoNew 1
+  shot 25-new-task-locked 8 -demoNew 1 -demoNewVoice locked
+  new_chat_shots
+  new_chat_model_shots
+  xcrun simctl ui "$DEV" appearance dark
+  shot 66-dark-new-task 8 -demoNew 1
+  shot 67-dark-new-task-options 8 -demoNew 1 -demoNewOptions 1
+  kill %1 2>/dev/null || true
+  exit 0
+fi
 if [ "${SHOTS_ONLY:-}" = models ]; then model_shots; kill %1 2>/dev/null || true; exit 0; fi
 # SHOTS_ONLY=connect: Settings › Connectors with Connect a service (the in-app demo's catalog).
 if [ "${SHOTS_ONLY:-}" = connect ]; then

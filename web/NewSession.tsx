@@ -1,11 +1,11 @@
-import { Camera } from "./Camera.tsx";
+import { Camera, useCamera } from "./Camera.tsx";
 // Start a task like a new session in Claude Code desktop: a big composer in the middle, folder and model in its bar.
 import { type Draft, type startFiles, AUTO_FOLDER, NEW_DRAFT_FILES, backDraft, canMoveDraft, draftPlace, keptId, openDraft, read, saveDraft, shownError, write } from './newdraft.ts';
 import { modKey } from './keys.ts';
 import { RefChips, useAttachments } from './Attach.tsx';
 import { dropRef, goneRefs, plainRefs, promptFirstLine } from './imagerefs.ts';
 import { clipDots } from '../shared/text/clip.ts';
-import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactElement, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { api, isViewOnly, onViewOnly, viewOnlyText, type GitInfo, type RouteMode, type SidebarProject, type Task, type VoiceMeta } from './api.ts';
 import { createModelFields, resolveSessionModel } from './defaultModel.ts';
 import { AUTO_PICK, isAutoPick, providerCan, syncDefaultModel, useModels, type Pick } from './Models.tsx';
@@ -26,7 +26,9 @@ import { getCaps } from './caps.ts';
 import { REPEAT_OFF, repeatWords, toCron, type Repeat } from './repeat.ts';
 import { PickPopover, RepeatPicker } from './Repeat.tsx';
 import { useT } from './i18n.ts';
-import { Notice, Empty, Chip, Button, IconButton, Kbd, Segmented, SkeletonRows } from "./ui.tsx";
+import { Notice, Empty, Chip, Button, Dialog, IconButton, Kbd, Segmented, SkeletonRows } from "./ui.tsx";
+import { Switch } from "./components/ui/switch.tsx";
+import { PHONE_QUERY, useMedia } from "./useMedia.ts";
 import { Input } from "./components/ui/input.tsx";
 import { ChatComposer } from "./ChatComposer.tsx";
 import { chipClass } from "./ui/classes.ts";
@@ -172,6 +174,8 @@ export type BotBuilderProps = {
 /** `developer` (web/features.ts): folders, branches and places show. Off: the agent picks the folder by itself and the
  *  chips are the person's projects (the sidebar's own folders) instead of folders on disk. */
 export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], discardVoice, onTake, developer = true, projects = [], initialProject = null, initialMode = 'task', botBuilder }: { onCancel: () => void; onStart: (n: NewTask) => void; waiting: Draft[]; voiceOutbox?: NewTask[]; discardVoice?: (id: string) => void; onTake: (taken: Draft | null, parked: Draft | null) => void; developer?: boolean; projects?: SidebarProject[]; initialProject?: string | null; initialMode?: 'task' | 'bot'; botBuilder?: BotBuilderProps }) {
+  // Phone width: an empty chat with the reply box at the bottom; every choice is in one sheet behind its +.
+  const phone = useMedia(PHONE_QUERY);
   const canBot = !!botBuilder && getCaps().bots;
   const [mode, setMode] = useState<'task' | 'bot'>(() => (initialMode === 'bot' && canBot ? 'bot' : 'task'));
   const [modeDir, setModeDir] = useState<'left' | 'right' | null>(null);
@@ -226,7 +230,7 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
   const [folders, setFolders] = useState<Folder[]>([]);
   const [foldersLoading, setFoldersLoading] = useState(true);
   const [info, setInfo] = useState<(GitInfo & { exists: boolean; instructions?: boolean }) | null>(null);
-  const [picker, setPicker] = useState<'folder' | 'model' | 'place' | 'repeat' | 'project' | null>(() => (repeatNext ? ((repeatNext = false), 'repeat') : null));
+  const [picker, setPicker] = useState<'options' | 'folder' | 'model' | 'place' | 'repeat' | 'project' | null>(() => (repeatNext ? ((repeatNext = false), 'repeat') : null));
   // Repeat (web/repeat.ts): the task starts now and runs again on this schedule (a job the service adds, server/addjob.ts).
   const [repeat, setRepeat] = useState<Repeat>(draft.repeat ?? REPEAT_OFF);
   const tr = useT();
@@ -307,6 +311,8 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
   const composerRef = useRef<HTMLDivElement>(null);
   const frame = useRef({ getBoundingClientRect: () => composerRef.current?.getBoundingClientRect() ?? new DOMRect() });
   const closePicker = () => {
+    // The phone's sheet: a list goes back to the options, the options back to the chat.
+    if (phone && picker && picker !== 'options') return setPicker('options');
     setPicker(null);
     textRef.current?.focus();
   };
@@ -326,6 +332,7 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
       setPrompt((cur) => dropRef(cur, n));
     },
   }, NEW_DRAFT_FILES, parked || taken ? draft.files ?? [] : undefined);
+  const camera = useCamera(files.add);
   const hasFiles = files.items.some((item) => !!item.upload);
   useEffect(() => {
     const kept = backDraft(draft, { text: prompt, folder: cwdPicked, place, incognito, developer, hasFiles });
@@ -462,6 +469,124 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
   const shownDetail = shownModel ? triggerDetail(optionsOf(models, providers, shownModel), shownTraits) : '';
   const modelLabel = shownModel ? `${modelLabelOf(shownModel)}${shownDetail ? ` · ${tr(shownDetail)}` : ''}` : tr('Model');
 
+  // The lists behind the choices: in popovers at their chips and pills, on the phone in the + sheet.
+  const repeatList = (
+    <RepeatPicker
+      value={repeat}
+      onClose={closePicker}
+      onDone={(r) => {
+        setRepeat(r);
+        setLocalError(null);
+        closePicker();
+      }}
+    />
+  );
+  const projectList = (
+    <div className="pick-list" role="radiogroup" aria-label={tr('Project')}>
+      {[null, ...projects.map((p) => p.name), ...(project && !projects.some((p) => p.name === project) ? [project] : [])].map((p) => (
+        <button /* design-lint: allow the shared row of a PickPopover list, as in Repeat.tsx */
+          key={p ?? ''}
+          type="button"
+          role="radio"
+          aria-checked={project === p}
+          className={`pick-row ${project === p ? 'on' : ''}`}
+          onClick={() => {
+            setProject(p);
+            closePicker();
+          }}
+        >
+          {p ? <I.folder /> : <I.tray />}
+          <span className="pick-name">{p ?? tr('No project')}</span>
+          {project === p && (
+            <span className="pick-check">
+              <I.check />
+            </span>
+          )}
+        </button>
+      ))}
+      <button /* design-lint: allow the shared row of a PickPopover list, as in Repeat.tsx */
+        type="button"
+        className="pick-row"
+        onClick={() => {
+          // The name input takes focus next, not the task description.
+          if (!phone) setPicker(null);
+          setNewProject('');
+        }}
+      >
+        <I.plus />
+        <span className="pick-name">{tr('New project…')}</span>
+      </button>
+    </div>
+  );
+  const projectName = newProject !== null && (
+    <Input
+      className={chipClass(false, "md", false, "ns-chip-input")}
+      autoFocus
+      value={newProject}
+      maxLength={40}
+      placeholder={tr('Project name')}
+      aria-label={tr('New project name')}
+      onChange={(e) => setNewProject(e.target.value)}
+      onBlur={() => setNewProject(null)}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') (escUsed(e), setNewProject(null));
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const n = newProject.trim();
+          if (n) setProject(projectNamed(projects, n)?.name ?? n);
+          setNewProject(null);
+          if (phone) setPicker('options');
+          else textRef.current?.focus();
+        }
+      }}
+    />
+  );
+  const folderList = (
+    <FolderPicker
+      folders={folders}
+      loading={foldersLoading}
+      current={cwd}
+      onClose={closePicker}
+      onPick={(p) => {
+        setCwd(p);
+        closePicker();
+      }}
+    />
+  );
+  const placeList = places && (
+    <PlacePicker
+      places={places}
+      current={placeId}
+      onClose={closePicker}
+      onPick={(id) => {
+        setPlace(id);
+        closePicker();
+      }}
+    />
+  );
+  const modelList = (
+    <ModelPicker
+      className=""
+      models={models}
+      providers={providers}
+      incognito={incognito}
+      place={placeId}
+      current={shownModel ?? AUTO_PICK}
+      auto
+      docked
+      traits={shownTraits}
+      onTraits={setTraits}
+      autoMode={autoMode}
+      onAutoMode={setAutoMode}
+      onClose={closePicker}
+      onPick={(p, t) => {
+        setPicked(p);
+        setTraits(t ?? {});
+      }}
+    />
+  );
+
   // Repeat (web/repeat.ts): a chip in both rows, folders (Developer) and projects.
   const repeatChip = (
                 <PickPopover
@@ -479,16 +604,209 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
                     </Chip>
                   }
                 >
-                  <RepeatPicker
-                    value={repeat}
-                    onClose={closePicker}
-                    onDone={(r) => {
-                      setRepeat(r);
-                      setLocalError(null);
-                      closePicker();
-                    }}
-                  />
+                  {repeatList}
                 </PickPopover>
+  );
+
+  const unsent = (<>
+    {voiceOutbox.map((item) => (
+      <Notice key={item.task.id} tone="danger">
+        {tr('Not sent')} · {item.task.title}
+        <Button size="sm" variant="ghost" onClick={() => onStart(item)}>{tr('Retry')}</Button>
+        <Button size="sm" variant="ghost" onClick={() => discardVoice?.(item.task.id)}>{tr('Delete')}</Button>
+      </Notice>
+    ))}
+  </>);
+  const notes = (<>
+    {error && <Notice tone="danger" inline className="new-error">{error}</Notice>}
+    {nextDraft && (
+      <Notice tone="info" inline className="new-error">
+        {nextDraft.error && tr('An earlier chat didn’t start.')} {prompt
+          ? tr('Send or clear this draft, then reopen New chat to recover the previous one.')
+          : tr('Reopen New chat to recover the saved draft.')}
+      </Notice>
+    )}
+  </>);
+  const hire = botBuilder && (
+    <InlineHireBot
+      inline
+      companies={botBuilder.companies}
+      units={botBuilder.units}
+      onClose={onCancel}
+      onBuild={botBuilder.onBuild}
+    />
+  );
+  // What is not the default shows as a chip over the phone's box; a tap opens the + sheet.
+  const folderText = cwd === AUTO_FOLDER ? tr('Automatic') : cwd ? folderName(cwd) : tr('Choose folder');
+  const placeItem = places?.find((p) => p.id === placeId);
+  const changed: { id: string; icon: () => ReactElement; text: string }[] = incognito ? [{ id: 'incognito', icon: I.incognito, text: tr('Incognito') }] : [
+    ...(!developer && project ? [{ id: 'project', icon: I.folder, text: project }] : []),
+    ...(cwd !== AUTO_FOLDER ? [{ id: 'folder', icon: I.folder, text: folderText }] : []),
+    ...(developer && placeId !== 'mac' && placeItem ? [{ id: 'place', icon: () => <>{placeIcon(placeItem)}</>, text: placeName(places, placeId) }] : []),
+    ...(repeat.kind !== 'off' ? [{ id: 'repeat', icon: I.repeat, text: repeatWords(repeat, tr) }] : []),
+  ];
+  if (developer && picked) changed.push({ id: 'model', icon: I.sparkle, text: modelLabel });
+  const composer = (
+    <ChatComposer
+      framed={phone}
+      before={phone && changed.length > 0 ? <div className="ns-changed" role="group" aria-label={tr('Options')}>{changed.map((c) => <Chip on key={c.id} onClick={() => setPicker('options')}><c.icon /><span>{c.text}</span></Chip>)}</div> : undefined}
+      after={phone ? notes : undefined}
+      composerRef={composerRef}
+      className={`${phone ? '' : 'big '}${incognito ? 'incognito' : ''}${voice.recording ? ' voicing' : ''}${prompt.trim() || dictation.working ? ' can-send' : ''}`.trim()}
+      textareaRef={textRef}
+      textareaClassName={liveText && !prompt ? 'has-live' : undefined}
+      onPaste={files.onPaste}
+      autoFocus
+      value={prompt}
+      rows={phone ? 1 : Math.min(14, Math.max(3, prompt.split('\n').length + 1))}
+      placeholder={tr('Describe what to do')}
+      onChange={(e) => {
+        setPrompt(e.target.value);
+        // "@" at the start of a word opens the folder picker (folderrefs.ts), as in the reply box.
+        const ne = e.nativeEvent as InputEvent;
+        const at = ne.inputType === 'insertText' ? atTrigger(e.target.value, e.target.selectionStart) : -1;
+        if (at >= 0) setFolderPick({ from: at, to: at + 1 });
+      }}
+      onCompositionEnd={(e) => {
+        // An "＠" a Chinese or Japanese keyboard just committed (textin.ts).
+        const at = atTrigger(e.currentTarget.value, e.currentTarget.selectionStart);
+        if (at >= 0) setFolderPick({ from: at, to: at + 1 });
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          void submit();
+        }
+      }}
+      top={
+        <>
+          {files.chips}
+          {files.picker}
+          {folderPick && (
+            <FolderRefPicker
+              base={cwd === AUTO_FOLDER ? '' : cwd}
+              onPick={insertFolderRef}
+              onClose={() => {
+                setFolderPick(null);
+                requestAnimationFrame(() => textRef.current?.focus());
+              }}
+            />
+          )}
+        </>
+      }
+      afterText={
+        <>
+          <VoiceLive text={liveText} onFocus={() => textRef.current?.focus()} />
+          <RefChips
+            target={textRef}
+            text={prompt}
+            images={files.previews}
+            picks={files.pickNames}
+            onMove={(text, caret) => {
+              setPrompt(text);
+              requestAnimationFrame(() => {
+                textRef.current?.focus();
+                textRef.current?.setSelectionRange(caret, caret);
+              });
+            }}
+          />
+          <VoiceError voice={voice} />
+        </>
+      }
+      leftClassName={phone ? undefined : 'bar-left'}
+      rightClassName={phone ? undefined : 'bar-right'}
+      left={phone ? (
+        <IconButton size="sm" onClick={() => setPicker('options')} tip={tr('Files and options')} label={tr('Files and options')}>
+          <I.plus />
+        </IconButton>
+      ) : (
+        <>
+          <IconButton size="sm" onClick={files.pick} tip={tr('Attach files (or drop or paste them)')} label={tr('Attach files')}>
+            <I.clip />
+          </IconButton>
+          <Camera add={files.add} />
+          {!incognito && developer && (
+            <PickPopover
+              below
+              open={picker === 'folder'}
+              onOpenChange={(o) => (o ? setPicker('folder') : closePicker())}
+              frame={frame}
+              label={tr('Choose a folder')}
+              returnFocus={false}
+              trigger={
+                <Button variant="ghost" size="sm" className={`pill ${picker === 'folder' ? 'on' : ''}`} tip={cwd === AUTO_FOLDER ? `${tr(AUTO_HINT)} · ⌘O` : tr('Folder · ⌘O')}>
+                  <I.folder />
+                  <span className="pill-text">{cwd === AUTO_FOLDER ? tr('Auto folder') : cwd ? folderName(cwd) : tr('Choose folder')}</span>
+                  <span className="caret" />
+                </Button>
+              }
+            >
+              {folderList}
+            </PickPopover>
+          )}
+          {!incognito && developer && info?.exists && info.branch && (
+            <span className="pill flat" title={tr('Current branch of this folder. The agent decides if it needs its own worktree.')}>
+              <I.branch />
+              <span className="pill-text">{info.branch}</span>
+              {info.changed > 0 && <span className="muted">· {tr('{n} changed', { n: info.changed })}</span>}
+            </span>
+          )}
+          {info && !info.exists && !incognito && <span className="pill flat bad">{tr('Folder not found')}</span>}
+        </>
+      )}
+      right={
+        <>
+          {!phone && !incognito && developer && places && places.length > 1 && (
+            <PickPopover
+              below
+              open={picker === 'place'}
+              onOpenChange={(o) => (o ? setPicker('place') : closePicker())}
+              frame={frame}
+              align="end"
+              label={tr('Where the agent runs')}
+              returnFocus={false}
+              trigger={
+                <Button variant="ghost" size="sm" className={`pill ${picker === 'place' ? 'on' : ''} ${places.find((p) => p.id === placeId)?.status.ok === false ? 'bad' : ''}`} tip={tr('Where the agent runs · ⇧⌘P')}>
+                  {placeIcon(places.find((p) => p.id === (placeId || 'mac')))}
+                  <span className="pill-text">{placeName(places, placeId)}</span>
+                  <span className="caret" />
+                </Button>
+              }
+            >
+              {placeList}
+            </PickPopover>
+          )}
+          {/* Developer off: every task on the default (Automatic); the model picker is Developer detail. */}
+          {!phone && developer && (
+            <PickPopover
+              below
+              open={picker === 'model'}
+              onOpenChange={(o) => (o ? setPicker('model') : closePicker())}
+              frame={frame}
+              align="end"
+              label={tr('Choose a model')}
+              returnFocus={false}
+              trigger={
+                <Button variant="ghost" size="sm" className={`pill ${picker === 'model' ? 'on' : ''}`} tip={tr('Model · ⇧⌘M')}>
+                  <span className="pill-text">{modelLabel}</span>
+                  <span className="caret" />
+                </Button>
+              }
+            >
+              {modelList}
+            </PickPopover>
+          )}
+          {/* Dictation as one pill next to Start: recording (× · time · wave · ✓), then "Transcribing…". */}
+          {voice.recording ? <VoiceBar voice={voice} /> : <DictationState box="new" />}
+          {!dictation.working && <VoiceMic voice={voice} />}
+          {!voice.recording && (
+            <Button variant="primary" className="send" disabled={(!prompt.trim() && !dictation.working) || (!incognito && cwd !== AUTO_FOLDER && !info?.exists)} onClick={() => void submit()} tip={dictation.working ? tr('Start: the dictated text follows once it is written down · ↵') : tr('Start · ↵')} aria-label={tr('Start##verb')}>
+              <I.arrowUp />
+            </Button>
+          )}
+        </>
+      }
+    />
   );
 
   return (
@@ -525,7 +843,70 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
       }}
     >
       {files.overlay}
-      <div className="drag-strip" />
+      {camera.input}
+      {!phone && <div className="drag-strip" />}
+      {phone ? (
+        <>
+          <header className="phone-new-head ns-head">
+            <Button variant="ghost" size="sm" className="phone-back" onClick={onCancel} aria-label={tr('Back to the chats')}>
+              <I.back />
+              <span>{tr('Chats')}</span>
+            </Button>
+            {canBot ? (
+              <Segmented tabs label={tr('Create type')} value={mode} onChange={switchMode} options={[{ value: 'task' as const, label: tr('Chat') }, { value: 'bot' as const, label: tr('Bot') }]} />
+            ) : (
+              <span className="phone-new-title">{tr('New chat')}</span>
+            )}
+          </header>
+          {mode === 'bot' && hire ? (
+            <div className="ns-room ns-room-bot" role="tabpanel">{hire}</div>
+          ) : (
+            <>
+              <div className="ns-room">
+                {unsent}
+                <h2 className="ns-title">{incognito ? tr('What should the incognito agent do?') : tr('What should the agent do?')}</h2>
+              </div>
+              {composer}
+              {picker && (
+                <OptionsSheet title={picker === 'options' ? tr('Files and options') : { project: tr('Project'), repeat: tr('Repeat'), folder: tr('Choose a folder'), place: tr('Where the agent runs'), model: tr('Choose a model') }[picker]} onBack={picker === 'options' ? undefined : () => (setNewProject(null), setPicker('options'))} onClose={() => (setNewProject(null), setPicker(null))}>
+                  {picker === 'project' && (newProject === null ? projectList : <div className="ns-sheet-name">{projectName}</div>)}
+                  {picker === 'repeat' && repeatList}
+                  {picker === 'folder' && folderList}
+                  {picker === 'place' && placeList}
+                  {picker === 'model' && modelList}
+                  {picker === 'options' && (
+                    <>
+                      <div className="ns-tiles">
+                        {camera.show && <Button className="ns-tile" onClick={() => (setPicker(null), camera.open())}><I.camera />{tr('Camera')}</Button>}
+                        <Button className="ns-tile" onClick={() => (setPicker(null), files.pick())}><I.clip />{tr('File')}</Button>
+                        {!incognito && <Button className="ns-tile" aria-label={tr('Reference a folder')} onClick={() => { const at = textRef.current?.selectionStart ?? prompt.length; setPicker(null); setFolderPick({ from: at, to: at }); }}><I.folder />{tr('Folder')}</Button>}
+                      </div>
+                      {!incognito && (
+                        <div className="ns-rows">
+                          {!developer && <OptionRow icon={<I.tray />} name={tr('Project')} value={project ?? tr('No project')} onClick={() => setPicker('project')} />}
+                          {developer && <OptionRow icon={<I.folder />} name={tr('Folder')} value={info && !info.exists ? tr('Folder not found') : info?.branch ? `${folderText} · ${info.branch}` : folderText} bad={!!info && !info.exists} onClick={() => setPicker('folder')} />}
+                          {developer && places && places.length > 1 && <OptionRow icon={placeIcon(placeItem)} name={tr('Runs on')} value={placeName(places, placeId)} bad={placeItem?.status.ok === false} onClick={() => setPicker('place')} />}
+                          <OptionRow icon={<I.repeat />} name={tr('Repeat')} value={repeat.kind === 'off' ? tr('Off') : repeatWords(repeat, tr)} onClick={() => setPicker('repeat')} />
+                        </div>
+                      )}
+                      {developer && <div className="ns-rows"><OptionRow icon={<I.sparkle />} name={tr('Model')} value={modelLabel} onClick={() => setPicker('model')} /></div>}
+                      {starters.length > 0 && (
+                        <div className="ns-rows">
+                          {starters.map((st) => st.id === 'incognito' ? (
+                            <label className="ns-row" key={st.id}><st.icon /><span className="ns-row-name">{st.title}</span><Switch checked={incognito} onCheckedChange={(v) => (setIncognitoOn(v), setLocalError(null))} aria-label={st.title} /></label>
+                          ) : (
+                            <OptionRow key={st.id} icon={<st.icon />} name={st.title} onClick={() => (setPicker(null), st.run())} />
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </OptionsSheet>
+              )}
+            </>
+          )}
+        </>
+      ) : (
       <div className="ns-center">
         <div className="ns-stack">
           {canBot && (
@@ -565,23 +946,11 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
           )}
           {mode === 'bot' && botBuilder ? (
             <div key="bot" className={`ns-mode-panel${modeDir ? ` from-${modeDir}` : ''}`} role="tabpanel">
-              <InlineHireBot
-                inline
-                companies={botBuilder.companies}
-                units={botBuilder.units}
-                onClose={onCancel}
-                onBuild={botBuilder.onBuild}
-              />
+              {hire}
             </div>
           ) : (
           <div key="task" className={`ns-mode-panel${modeDir ? ` from-${modeDir}` : ''}`} role="tabpanel">
-          {voiceOutbox.map((item) => (
-            <Notice key={item.task.id} tone="danger">
-              {tr('Not sent')} · {item.task.title}
-              <Button size="sm" variant="ghost" onClick={() => onStart(item)}>{tr('Retry')}</Button>
-              <Button size="sm" variant="ghost" onClick={() => discardVoice?.(item.task.id)}>{tr('Delete')}</Button>
-            </Notice>
-          ))}
+          {unsent}
           <h2 className="ns-title">{incognito ? tr('What should the incognito agent do?') : tr('What should the agent do?')}</h2>
           {(!incognito || starters.length > 0) && (
             <div className="ns-chips" role="group" aria-label={tr('Options')}>
@@ -603,64 +972,10 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
                     </Chip>
                   }
                 >
-                  <div className="pick-list" role="radiogroup" aria-label={tr('Project')}>
-                    {[null, ...projects.map((p) => p.name), ...(project && !projects.some((p) => p.name === project) ? [project] : [])].map((p) => (
-                      <button /* design-lint: allow the shared row of a PickPopover list, as in Repeat.tsx */
-                        key={p ?? ''}
-                        type="button"
-                        role="radio"
-                        aria-checked={project === p}
-                        className={`pick-row ${project === p ? 'on' : ''}`}
-                        onClick={() => {
-                          setProject(p);
-                          closePicker();
-                        }}
-                      >
-                        {p ? <I.folder /> : <I.tray />}
-                        <span className="pick-name">{p ?? tr('No project')}</span>
-                        {project === p && (
-                          <span className="pick-check">
-                            <I.check />
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                    <button /* design-lint: allow the shared row of a PickPopover list, as in Repeat.tsx */
-                      type="button"
-                      className="pick-row"
-                      onClick={() => {
-                        // The name input takes focus next, not the task description.
-                        setPicker(null);
-                        setNewProject('');
-                      }}
-                    >
-                      <I.plus />
-                      <span className="pick-name">{tr('New project…')}</span>
-                    </button>
-                  </div>
+                  {projectList}
                 </PickPopover>
               ) : (
-                <Input
-                  className={chipClass(false, "md", false, "ns-chip-input")}
-                  autoFocus
-                  value={newProject}
-                  maxLength={40}
-                  placeholder={tr('Project name')}
-                  aria-label={tr('New project name')}
-                  onChange={(e) => setNewProject(e.target.value)}
-                  onBlur={() => setNewProject(null)}
-                  onKeyDown={(e) => {
-                    e.stopPropagation();
-                    if (e.key === 'Escape') (escUsed(e), setNewProject(null));
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      const n = newProject.trim();
-                      if (n) setProject(projectNamed(projects, n)?.name ?? n);
-                      setNewProject(null);
-                      textRef.current?.focus();
-                    }
-                  }}
-                />
+                {projectName}
               )}
               </>)}
               {!incognito && repeatChip}
@@ -673,202 +988,8 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
             </div>
           )}
           <div className="new-inner ns-bottom">
-            <ChatComposer
-              composerRef={composerRef}
-              className={`big ${incognito ? 'incognito' : ''}${voice.recording ? ' voicing' : ''}`.trim()}
-              textareaRef={textRef}
-              textareaClassName={liveText && !prompt ? 'has-live' : undefined}
-              onPaste={files.onPaste}
-              autoFocus
-              value={prompt}
-              rows={Math.min(14, Math.max(3, prompt.split('\n').length + 1))}
-              placeholder={tr('Describe what to do')}
-              onChange={(e) => {
-                setPrompt(e.target.value);
-                // "@" at the start of a word opens the folder picker (folderrefs.ts), as in the reply box.
-                const ne = e.nativeEvent as InputEvent;
-                const at = ne.inputType === 'insertText' ? atTrigger(e.target.value, e.target.selectionStart) : -1;
-                if (at >= 0) setFolderPick({ from: at, to: at + 1 });
-              }}
-              onCompositionEnd={(e) => {
-                // An "＠" a Chinese or Japanese keyboard just committed (textin.ts).
-                const at = atTrigger(e.currentTarget.value, e.currentTarget.selectionStart);
-                if (at >= 0) setFolderPick({ from: at, to: at + 1 });
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  void submit();
-                }
-              }}
-              top={
-                <>
-                  {files.chips}
-                  {files.picker}
-                  {folderPick && (
-                    <FolderRefPicker
-                      base={cwd === AUTO_FOLDER ? '' : cwd}
-                      onPick={insertFolderRef}
-                      onClose={() => {
-                        setFolderPick(null);
-                        requestAnimationFrame(() => textRef.current?.focus());
-                      }}
-                    />
-                  )}
-                </>
-              }
-              afterText={
-                <>
-                  <VoiceLive text={liveText} onFocus={() => textRef.current?.focus()} />
-                  <RefChips
-                    target={textRef}
-                    text={prompt}
-                    images={files.previews}
-                    picks={files.pickNames}
-                    onMove={(text, caret) => {
-                      setPrompt(text);
-                      requestAnimationFrame(() => {
-                        textRef.current?.focus();
-                        textRef.current?.setSelectionRange(caret, caret);
-                      });
-                    }}
-                  />
-                  <VoiceError voice={voice} />
-                </>
-              }
-              leftClassName="bar-left"
-              rightClassName="bar-right"
-              left={
-                <>
-                  <IconButton size="sm" onClick={files.pick} tip={tr('Attach files (or drop or paste them)')} label={tr('Attach files')}>
-                    <I.clip />
-                  </IconButton>
-                  <Camera add={files.add} />
-                  {!incognito && developer && (
-                    <PickPopover
-                      below
-                      open={picker === 'folder'}
-                      onOpenChange={(o) => (o ? setPicker('folder') : closePicker())}
-                      frame={frame}
-                      label={tr('Choose a folder')}
-                      returnFocus={false}
-                      trigger={
-                        <Button variant="ghost" size="sm" className={`pill ${picker === 'folder' ? 'on' : ''}`} tip={cwd === AUTO_FOLDER ? `${tr(AUTO_HINT)} · ⌘O` : tr('Folder · ⌘O')}>
-                          <I.folder />
-                          <span className="pill-text">{cwd === AUTO_FOLDER ? tr('Auto folder') : cwd ? folderName(cwd) : tr('Choose folder')}</span>
-                          <span className="caret" />
-                        </Button>
-                      }
-                    >
-                      <FolderPicker
-                        folders={folders}
-                        loading={foldersLoading}
-                        current={cwd}
-                        onClose={closePicker}
-                        onPick={(p) => {
-                          setCwd(p);
-                          closePicker();
-                        }}
-                      />
-                    </PickPopover>
-                  )}
-                  {!incognito && developer && info?.exists && info.branch && (
-                    <span className="pill flat" title={tr('Current branch of this folder. The agent decides if it needs its own worktree.')}>
-                      <I.branch />
-                      <span className="pill-text">{info.branch}</span>
-                      {info.changed > 0 && <span className="muted">· {tr('{n} changed', { n: info.changed })}</span>}
-                    </span>
-                  )}
-                  {info && !info.exists && !incognito && <span className="pill flat bad">{tr('Folder not found')}</span>}
-                </>
-              }
-              right={
-                <>
-                  {!incognito && developer && places && places.length > 1 && (
-                    <PickPopover
-                      below
-                      open={picker === 'place'}
-                      onOpenChange={(o) => (o ? setPicker('place') : closePicker())}
-                      frame={frame}
-                      align="end"
-                      label={tr('Where the agent runs')}
-                      returnFocus={false}
-                      trigger={
-                        <Button variant="ghost" size="sm" className={`pill ${picker === 'place' ? 'on' : ''} ${places.find((p) => p.id === placeId)?.status.ok === false ? 'bad' : ''}`} tip={tr('Where the agent runs · ⇧⌘P')}>
-                          {placeIcon(places.find((p) => p.id === (placeId || 'mac')))}
-                          <span className="pill-text">{placeName(places, placeId)}</span>
-                          <span className="caret" />
-                        </Button>
-                      }
-                    >
-                      <PlacePicker
-                        places={places}
-                        current={placeId}
-                        onClose={closePicker}
-                        onPick={(id) => {
-                          setPlace(id);
-                          closePicker();
-                        }}
-                      />
-                    </PickPopover>
-                  )}
-                  {/* Developer off: every task on the default (Automatic); the model picker is Developer detail. */}
-                  {developer && (
-                    <PickPopover
-                      below
-                      open={picker === 'model'}
-                      onOpenChange={(o) => (o ? setPicker('model') : closePicker())}
-                      frame={frame}
-                      align="end"
-                      label={tr('Choose a model')}
-                      returnFocus={false}
-                      trigger={
-                        <Button variant="ghost" size="sm" className={`pill ${picker === 'model' ? 'on' : ''}`} tip={tr('Model · ⇧⌘M')}>
-                          <span className="pill-text">{modelLabel}</span>
-                          <span className="caret" />
-                        </Button>
-                      }
-                    >
-                      <ModelPicker
-                        className=""
-                        models={models}
-                        providers={providers}
-                        incognito={incognito}
-                        place={placeId}
-                        current={shownModel ?? AUTO_PICK}
-                        auto
-                        docked
-                        traits={shownTraits}
-                        onTraits={setTraits}
-                        autoMode={autoMode}
-                        onAutoMode={setAutoMode}
-                        onClose={closePicker}
-                        onPick={(p, t) => {
-                          setPicked(p);
-                          setTraits(t ?? {});
-                        }}
-                      />
-                    </PickPopover>
-                  )}
-                  {/* Dictation as one pill next to Start: recording (× · time · wave · ✓), then "Transcribing…". */}
-                  {voice.recording ? <VoiceBar voice={voice} /> : <DictationState box="new" />}
-                  {!dictation.working && <VoiceMic voice={voice} />}
-                  {!voice.recording && (
-                    <Button variant="primary" className="send" disabled={(!prompt.trim() && !dictation.working) || (!incognito && cwd !== AUTO_FOLDER && !info?.exists)} onClick={() => void submit()} tip={dictation.working ? tr('Start: the dictated text follows once it is written down · ↵') : tr('Start · ↵')} aria-label={tr('Start##verb')}>
-                      <I.arrowUp />
-                    </Button>
-                  )}
-                </>
-              }
-            />
-            {error && <Notice tone="danger" inline className="new-error">{error}</Notice>}
-            {nextDraft && (
-              <Notice tone="info" inline className="new-error">
-                {nextDraft.error && tr('An earlier chat didn’t start.')} {prompt
-                  ? tr('Send or clear this draft, then reopen New chat to recover the previous one.')
-                  : tr('Reopen New chat to recover the saved draft.')}
-              </Notice>
-            )}
+            {composer}
+            {notes}
             <div className="composer-hint">
               <span className="hint-item"><Kbd>↵</Kbd> {tr('start')}</span>
               <span className="hint-item"><Kbd>⇧↵</Kbd> {tr('new line')}</span>
@@ -879,6 +1000,33 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
           )}
         </div>
       </div>
+      )}
     </div>
+  );
+}
+
+/** The phone's sheet behind the +: the options, or one choice's list with a way back. */
+function OptionsSheet({ title, onBack, onClose, children }: { title: string; onBack?: () => void; onClose: () => void; children: ReactNode }) {
+  const tr = useT();
+  return (
+    <Dialog className="ns-sheet" aria-label={title} onClose={onClose}>
+      <div className="ns-sheet-head">
+        {onBack ? <IconButton size="sm" label={tr('Back')} onClick={onBack}><I.back /></IconButton> : <span />}
+        <h2>{title}</h2>
+        {onBack ? <span /> : <Button variant="ghost" size="sm" onClick={onClose}>{tr('Done')}</Button>}
+      </div>
+      {children}
+    </Dialog>
+  );
+}
+
+function OptionRow({ icon, name, value, bad, onClick }: { icon: ReactNode; name: string; value?: string; bad?: boolean; onClick: () => void }) {
+  return (
+    <Button variant="ghost" className="ns-row" onClick={onClick}>
+      {icon}
+      <span className="ns-row-name">{name}</span>
+      {value && <span className={`ns-row-value${bad ? ' bad' : ''}`}>{value}</span>}
+      <I.chevron />
+    </Button>
   );
 }

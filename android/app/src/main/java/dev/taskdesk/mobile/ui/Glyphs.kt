@@ -35,7 +35,7 @@ object Glyphs {
             .addPath(addPathNodes(d), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Butt).build()
     }
 
-    val InboxTab = icon("Inbox", "M4,4V20H20V4ZM6,6V13H9L11,15H13L15,13H18V6ZM6,15V18H18V15H16L14,17H10L8,15Z")
+    val InboxTab = icon("Inbox", "M4,4H20V20H4ZM6,6V13H9L11,15H13L15,13H18V6ZM6,15V18H18V15H16L14,17H10L8,15Z")
     val Minus = icon("Minus", "M19,13H5v-2h14v2z")
     /** An arrow in a circle (arrow_circle_right, outlined): a handover offered to me in the task list. */
     val Handover = icon("Handover", "M2,12c0,5.52 4.48,10 10,10s10,-4.48 10,-10S17.52,2 12,2S2,6.48 2,12zM20,12c0,4.42 -3.58,8 -8,8s-8,-3.58 -8,-8s3.58,-8 8,-8S20,7.58 20,12zM12,8l-1.41,1.41L12.17,11H8v2h4.17l-1.59,1.59L12,16l4,-4L12,8z")
@@ -67,6 +67,9 @@ object Glyphs {
     val Bolt = icon("Bolt", "M11,21h-1l1,-7H7.5c-0.88,0 -0.33,-0.75 -0.31,-0.78C8.48,10.94 10.42,7.54 13.01,3h1l-1,7h3.51c0.4,0 0.62,0.19 0.4,0.66C12.97,17.55 11,21 11,21z")
     /** A page with an eye (preview): the chat's Previews button, the pages an agent opened in the preview. */
     val Preview = icon("Preview", "M19,3H5C3.89,3 3,3.9 3,5v14c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2V5C21,3.89 20.11,3 19,3zM19,19H5V7h14V19zM13.5,13c0,0.83 -0.67,1.5 -1.5,1.5s-1.5,-0.67 -1.5,-1.5c0,-0.83 0.67,-1.5 1.5,-1.5S13.5,12.17 13.5,13zM12,9c-2.73,0 -5.06,1.66 -6,4c0.94,2.34 3.27,4 6,4s5.06,-1.66 6,-4C17.06,10.66 14.73,9 12,9zM12,15.5c-1.38,0 -2.5,-1.12 -2.5,-2.5c0,-1.38 1.12,-2.5 2.5,-2.5c1.38,0 2.5,1.12 2.5,2.5C14.5,14.38 13.38,15.5 12,15.5z")
+    /** Outlined camera and picture (photo_camera, image): take a photo, pick photos. */
+    val Camera = icon("Camera", "M14.12,4l1.83,2L20,6v12L4,18L4,6h4.05l1.83,-2h4.24M15,2L9,2L7.17,4L4,4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2L22,6c0,-1.1 -0.9,-2 -2,-2h-3.17L15,2zM12,9c1.65,0 3,1.35 3,3s-1.35,3 -3,3 -3,-1.35 -3,-3 1.35,-3 3,-3m0,-2c-2.76,0 -5,2.24 -5,5s2.24,5 5,5 5,-2.24 5,-5 -2.24,-5 -5,-5z")
+    val Photos = icon("Photos", "M19,5v14L5,19L5,5h14m0,-2L5,3c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2L21,5c0,-1.1 -0.9,-2 -2,-2zM14.14,11.86l-3,3.87L9,13.14 6,17h12l-3.86,-5.14z")
     /** A selection frame (filter_center_focus): an element the person picked in the desktop app's preview. */
     val Picked = icon("Picked", "M5,15H3v4c0,1.1 0.9,2 2,2h4v-2H5v-4zM5,5h4V3H5c-1.1,0 -2,0.9 -2,2v4h2V5zM19,3h-4v2h4v4h2V5c0,-1.1 -0.9,-2 -2,-2zM19,19h-4v2h4c1.1,0 2,-0.9 2,-2v-4h-2v4zM12,9c-1.66,0 -3,1.34 -3,3s1.34,3 3,3 3,-1.34 3,-3 -1.34,-3 -3,-3z")
     /** A board with three lanes (view_kanban): the Issues tab. */

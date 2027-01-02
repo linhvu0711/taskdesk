@@ -45,7 +45,7 @@
       "Key.MetaLeft"
     ],
     "decision": "Main interface review 2026-12-16, exc-palette / search.palette",
-    "review": "2026-12-28 (phone audit): the iPhone's hardware-keyboard shortcuts (.keyboardShortcut, the done card, the Inbox tab and others) only press buttons that are on screen on every app; neither phone has a command menu, so the palette stays on the computer."
+    "review": "2027-01-02 (New chat as an empty chat): the one new .keyboardShortcut on the iPhone, ⌘↵ in New chat, only presses Start, which is on screen on every app; the sheet behind the + lists that chat's own choices, no commands. Neither phone has a command menu, so the palette stays on the computer."
   },
   "interface.chat.share": {
     "on": [

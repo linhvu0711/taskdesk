@@ -2,12 +2,16 @@ package dev.taskdesk.mobile.ui
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,35 +20,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,29 +58,36 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.taskdesk.mobile.FolderRefs
 import dev.taskdesk.mobile.ModelOptions
 import dev.taskdesk.mobile.ModelRows
+import dev.taskdesk.mobile.NewTaskRules
 import dev.taskdesk.mobile.Project
 import dev.taskdesk.mobile.RepeatSchedule
-import dev.taskdesk.mobile.NewTaskRules
 import dev.taskdesk.mobile.Store
 import dev.taskdesk.mobile.api.Folder
 import dev.taskdesk.mobile.api.Model
 import dev.taskdesk.mobile.api.Place
 import dev.taskdesk.mobile.api.ProviderUsage
 import dev.taskdesk.mobile.tr
-import kotlinx.serialization.json.JsonPrimitive
 import java.time.ZoneId
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * New task: what to do, the project (or New project…), Repeat on a schedule, the folder (searchable or typed path),
- * where it runs and the model (ModelSheet, with the model's options).
+ * New chat: an empty chat with the reply box of every chat (ReplyBox). Its + opens one sheet with the files and every
+ * option: the project (or New project…), Repeat on a schedule, the folder (searchable or typed path), where it runs,
+ * the model (ModelSheet, with the model's options) and Incognito. What differs from the defaults shows as chips over the
+ * box. The Chat / Bot switch is in the bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -177,124 +186,130 @@ fun NewTaskScreen(
     // Back: what the box holds goes to the draft's rule (NewTaskRules.back, web/draftback.cases.json).
     val leave = { onBack(NewTaskRules.Box(prompt, files, cwd, picked, isIncognito, developer)) }
     androidx.activity.compose.BackHandler { leave() }
-    var hire by rememberSaveable { mutableStateOf(false) }
-    if (hire && hireApi != null) HireBot(hireApi, bots, prompt, { hire = false }) { hire = false; onOpenTask(it) }
+    var bot by rememberSaveable { mutableStateOf(false) }
+    var botDraft by rememberSaveable { mutableStateOf<String?>(null) }
+    var options by rememberSaveable { mutableStateOf(false) }
+    // An added image only goes into the attachments, never as "[image #n]" into the text.
+    val from = rememberAttachSources(files) { files = it }
+    val canRef = api != null && !offline && !isIncognito
+    val otherPlace = places.takeIf { developer && it.size > 1 }?.firstOrNull { it.id == place && !it.default }
     Scaffold(
         modifier = Modifier.fileDrop(true) { dropped -> files = files + dropped.filterNot { it in files } },
         containerColor = p.bg,
         topBar = {
-            TopAppBar(
-                title = { Text(if (activeProject != null && !isIncognito) tr("New chat in {project}", "project" to activeProject.name) else tr("New chat"), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = leave) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
-                actions = {
-                    if (hireApi != null && !incognito && files.isEmpty() && project == null) {
-                        androidx.compose.material3.TextButton(enabled = !offline && !sending, onClick = { hire = true }) { Text(tr("Hire a Bot")) }
+            CenterAlignedTopAppBar(
+                title = {
+                    if (hireApi != null) SingleChoiceSegmentedButtonRow(Modifier.width(200.dp)) {
+                        SegmentedButton(selected = !bot, onClick = { bot = false }, shape = SegmentedButtonDefaults.itemShape(0, 2), icon = {}) { Text(tr("Chat"), maxLines = 1) }
+                        SegmentedButton(selected = bot, onClick = { bot = true }, shape = SegmentedButtonDefaults.itemShape(1, 2), icon = {}) { Text(tr("Bot"), maxLines = 1) }
                     }
+                    else Text(if (activeProject != null && !isIncognito) tr("New chat in {project}", "project" to activeProject.name) else tr("New chat"), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
+                navigationIcon = { IconButton(onClick = leave) { Icon(Icons.Filled.Close, tr("Back")) } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = p.bg),
             )
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Voice tasks that did not start (VoiceOutbox.kt): the recording is kept here with Send and Delete.
-            unsentTasks.forEach { o ->
-                val secs = o.seconds.toInt()
-                Row(Modifier.fillMaxWidth().background(p.surface, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                        Text(tr("New chat by voice · {time}", "time" to "${secs / 60}:${"%02d".format(secs % 60)}"), color = p.ink)
-                        Text(tr("Not sent: {error}", "error" to o.failed), style = MaterialTheme.typography.labelSmall, color = p.danger, maxLines = 2)
+        if (bot && hireApi != null) {
+            HireBotPage(hireApi, bots, prompt, botDraft, { botDraft = it }, offline, Modifier.padding(pad).fillMaxSize().imePadding(), onOpenTask)
+            return@Scaffold
+        }
+        Column(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize().imePadding()) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // Voice tasks that did not start (VoiceOutbox.kt): the recording is kept here with Send and Delete.
+                    unsentTasks.forEach { o ->
+                        val secs = o.seconds.toInt()
+                        Row(Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(12.dp)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                Text(tr("New chat by voice · {time}", "time" to "${secs / 60}:${"%02d".format(secs % 60)}"), color = p.ink)
+                                Text(tr("Not sent: {error}", "error" to o.failed), style = MaterialTheme.typography.labelSmall, color = p.danger, maxLines = 2)
+                            }
+                            TextButton(onClick = { dev.taskdesk.mobile.VoiceOutbox.retry(ctx, o.id) { err -> if (err == null) onOpenTask(o.taskId) } }, enabled = !offline) { Text(tr("Send")) }
+                            TextButton(onClick = { dev.taskdesk.mobile.VoiceOutbox.discard(o.id) }) { Text(tr("Delete")) }
+                        }
                     }
-                    TextButton(onClick = { dev.taskdesk.mobile.VoiceOutbox.retry(ctx, o.id) { err -> if (err == null) onOpenTask(o.taskId) } }, enabled = !offline) { Text(tr("Send")) }
-                    TextButton(onClick = { dev.taskdesk.mobile.VoiceOutbox.discard(o.id) }) { Text(tr("Delete")) }
+                    Text(
+                        if (isIncognito) tr("What should the incognito agent do?") else tr("What should the agent do?"),
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = p.ink, textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    if (isIncognito) Text(
+                        tr("The agent runs in an empty box. It knows nothing of you, your files, memory or connectors, and nothing of the server."),
+                        style = MaterialTheme.typography.bodyMedium, color = p.inkMuted, textAlign = TextAlign.Center,
+                    )
                 }
             }
-            val r = rec?.recorder
             val said: (String) -> Unit = { t -> if (t.isNotBlank()) prompt = if (prompt.isBlank()) t else prompt.trimEnd() + " " + t }
             val box = dev.taskdesk.mobile.RecordOwner.NEW_TASK
-            failedDictations?.error(box)?.let { e ->
-                DictationFailedRow(e, onRetry = { failedDictations.retry(box).forEach { onDictate(it, said) } }, onClose = { failedDictations.clear(box) })
-            }
-            if (rec != null && r != null) {
-                RecordingBar(r, rec.level, onCancel = Recordings::end,
-                    onText = { wav -> toBox(wav) },
-                    onSend = { wav ->
-                        if (repeatSchedule.needsWords) { refused++; toBox(wav) { refused-- } }
-                        else { Recordings.end(); onStart(NewTask(prompt, sendCwd, place, sendModel, files, wav, isIncognito, sendTraits, if (isIncognito) null else activeProject?.id)) }
-                    },
-                    live = rec.live, started = rec.started)
-            } else {
-                OutlinedTextField(
-                    value = prompt,
-                    onValueChange = { next ->
-                        val grew = next.length == prompt.length + 1
-                        prompt = next
-                        if (grew && dev.taskdesk.mobile.FolderRefs.atTrigger(next) && api != null && !offline && !(incognito && incognitoOn && project == null)) {
-                            folderRefFromAt = true
-                            folderRef = true
-                        }
-                    },
-                    label = { Text(tr("What should the agent do?")) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
-                )
-                // An added image only goes into the attachments, never as "[image #n]" into the text.
-                val addFiles: (List<Uri>) -> Unit = { next -> files = next }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AttachButton(files, addFiles, enabled = !offline, onFolderRef = if (api != null && !offline && !(incognito && incognitoOn && project == null)) ({ folderRefFromAt = false; folderRef = true }) else null)
-                    if (voiceOn) MicButton(!offline && !sending && Recordings.owner.mayStart(dev.taskdesk.mobile.RecordOwner.NEW_TASK), false) { Recordings.start(ctx, dev.taskdesk.mobile.RecordOwner.NEW_TASK) }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                failedDictations?.error(box)?.let { e ->
+                    DictationFailedRow(e, onRetry = { failedDictations.retry(box).forEach { onDictate(it, said) } }, onClose = { failedDictations.clear(box) })
                 }
-                FileChips(files, { files = it }, onRemoveImage = { n -> prompt = dev.taskdesk.mobile.Attachments.dropRef(prompt, n) })
+                if (waits) Notice(NoticeTone.danger) { Text(tr("A chat that repeats needs written words: wait for the dictated text, or turn Repeat off.")) }
+                if (offline) Text(tr("Offline · view only"), color = p.inkFaint, style = MaterialTheme.typography.bodySmall)
+                (error ?: shared?.why)?.let { Text(it, color = p.danger, style = MaterialTheme.typography.bodySmall) }
+                if (moreWaiting) Text(if (prompt.isBlank()) tr("Reopen New chat to recover the saved draft.") else tr("Send or clear this draft, then reopen New chat to recover the previous one."), color = p.inkMuted, style = MaterialTheme.typography.bodySmall)
             }
-            if (waits) Notice(NoticeTone.danger) { Text(tr("A chat that repeats needs written words: wait for the dictated text, or turn Repeat off.")) }
-            if (!isIncognito) {
-                Box(Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = repeatSchedule.words { k, v -> tr(k, *v) },
-                        onValueChange = {},
-                        readOnly = true,
-                        singleLine = true,
-                        label = { Text(tr("Repeat")) },
-                        trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Box(Modifier.matchParentSize().padding(top = 8.dp).clickable { pickingRepeat = true })
-                }
-                if (repeatSchedule.kind != dev.taskdesk.mobile.RepeatSchedule.Kind.OFF) {
-                    Text(tr("First run starts now, then it repeats on this schedule."), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
-                }
+            // What differs from the defaults: a tap opens the + sheet, where it is changed back.
+            val changed = buildList {
+                if (isIncognito) { add(tr("Incognito") to Glyphs.Shield); return@buildList }
+                activeProject?.let { add(it.name to Glyphs.Folder) }
+                if (repeatSchedule.kind != RepeatSchedule.Kind.OFF) add(repeatSchedule.words { k, v -> tr(k, *v) } to Glyphs.Repeat)
+                if (!developer) return@buildList
+                if (cwd != NewTask.AUTO) add(folderName(cwd) to Glyphs.Folder)
+                otherPlace?.let { add(it.name to Glyphs.Server) }
+                if (model.isNotEmpty()) add(modelWords(model, traits, models).first to Glyphs.SmartToy)
             }
-            if (incognitoOn) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(tr("Incognito"))
-                        Text(
-                            if (incognito) tr("The agent runs in an empty box. It knows nothing of you, your files, memory or connectors, and nothing of the server.")
-                            else tr("An agent that knows nothing of you."),
-                            style = MaterialTheme.typography.bodySmall, color = p.inkFaint,
-                        )
+            if (changed.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                changed.forEach { (label, icon) -> ActionChip(label, { options = true }, icon = icon) }
+            }
+            val start: (ByteArray?) -> Unit = { wav ->
+                val cron = if (isIncognito || wav != null) null else repeatSchedule.toCron()
+                onStart(NewTask(prompt, sendCwd, place, sendModel, files, wav, isIncognito, sendTraits, if (isIncognito) null else activeProject?.id, cron, if (cron != null) ZoneId.systemDefault().id else null))
+            }
+            ReplyBox(
+                placeholder = tr("Describe what to do"),
+                text = prompt,
+                onText = { next ->
+                    val grew = next.length == prompt.length + 1
+                    prompt = next
+                    if (grew && FolderRefs.atTrigger(next) && canRef) {
+                        folderRefFromAt = true
+                        folderRef = true
                     }
-                    Switch(incognito, { on ->
-                        incognito = on
-                        if (on) {
-                            pickedProjectId = null
-                            repeatSchedule = repeatSchedule.copy(kind = dev.taskdesk.mobile.RepeatSchedule.Kind.OFF)
-                        }
-                    })
-                }
+                },
+                files = files,
+                onFiles = { files = it },
+                canSend = sendCwd.isNotBlank() && !sending && !offline && !waits,
+                voice = voiceOn,
+                onSend = { start(null) },
+                onVoice = { wav -> if (repeatSchedule.needsWords) { refused++; toBox(wav) { refused-- } } else start(wav) },
+                onDictate = { wav -> toBox(wav) },
+                box = box,
+                onRemoveImage = { n -> prompt = dev.taskdesk.mobile.Attachments.dropRef(prompt, n) },
+                leading = { IconButton(onClick = { options = true }) { Icon(Icons.Filled.Add, tr("Files and options")) } },
+                sendLabel = if (sending) tr("Starting…") else tr("Start##verb"),
+            )
+        }
+    }
+    if (options) ModalBottomSheet(onDismissRequest = { options = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = p.bg) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // The files: each closes the sheet, then opens its picker.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val m = Modifier.weight(1f)
+                SourceTile(tr("Camera"), Glyphs.Camera, !offline, m) { options = false; from.camera() }
+                SourceTile(tr("Photos"), Glyphs.Photos, !offline, m) { options = false; from.photos() }
+                SourceTile(tr("File"), Glyphs.Attach, !offline, m) { options = false; from.files() }
+                if (canRef) SourceTile(tr("Folder"), Glyphs.Folder, true, m, tr("Reference a folder")) { options = false; folderRefFromAt = false; folderRef = true }
+                if (Paste.clipboardHasFile(ctx)) SourceTile(tr("Paste"), Glyphs.Copy, !offline, m) { options = false; files = files + Paste.fromClipboard(ctx) }
             }
-            if (!isIncognito) {
-                // Project picker (No project, existing projects, or New project…)
-                Box(Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = activeProject?.name ?: tr("No project"),
-                        onValueChange = {},
-                        readOnly = true,
-                        singleLine = true,
-                        label = { Text(tr("Project")) },
-                        leadingIcon = { Icon(Glyphs.Folder, null, tint = p.inkMuted, modifier = Modifier.size(20.dp)) },
-                        trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Box(Modifier.matchParentSize().padding(top = 8.dp).clickable { projectMenu = true })
+            if (!isIncognito) OptionGroup {
+                Box {
+                    OptionRow(tr("Project"), Glyphs.InboxTab, activeProject?.name ?: tr("No project")) { projectMenu = true }
                     DropdownMenu(expanded = projectMenu, onDismissRequest = { projectMenu = false }) {
                         DropdownMenuItem(
                             text = { Text(tr("No project")) },
@@ -318,44 +333,49 @@ fun NewTaskScreen(
                         }
                     }
                 }
+                HorizontalDivider(color = p.line)
+                OptionRow(tr("Repeat"), Glyphs.Repeat, repeatSchedule.words { k, v -> tr(k, *v) }) { pickingRepeat = true }
             }
+            if (!isIncognito && repeatSchedule.kind != RepeatSchedule.Kind.OFF) OptionNote(tr("First run starts now, then it repeats on this schedule."))
             if (developer && !isIncognito) {
-                val folderDisplay = if (cwd == NewTask.AUTO) tr("Automatic") else cwd.trimEnd('/').substringAfterLast('/').ifEmpty { cwd }
-                Box(Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = folderDisplay,
-                        onValueChange = {},
-                        readOnly = true,
-                        singleLine = true,
-                        label = { Text(tr("Folder")) },
-                        trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Box(Modifier.matchParentSize().padding(top = 8.dp).clickable { pickingFolder = true })
+                OptionGroup {
+                    OptionRow(tr("Folder"), Glyphs.Folder, if (cwd == NewTask.AUTO) tr("Automatic") else folderName(cwd)) { pickingFolder = true }
+                    if (places.isNotEmpty()) {
+                        HorizontalDivider(color = p.line)
+                        var placeMenu by remember { mutableStateOf(false) }
+                        Box {
+                            OptionRow(tr("Runs on"), Glyphs.Server, places.firstOrNull { it.id == place }?.name ?: place.orEmpty()) { placeMenu = true }
+                            DropdownMenu(expanded = placeMenu, onDismissRequest = { placeMenu = false }) {
+                                // Each place with its kind icon, as on Environments (red while it cannot be reached).
+                                places.forEach { pl -> DropdownMenuItem(text = { Text(pl.name) }, leadingIcon = { PlaceIcon(pl) }, trailingIcon = if (pl.id == place) ({ Icon(Icons.Filled.Check, null) }) else null, onClick = { place = pl.id; picked = pl.id; placeMenu = false }) }
+                            }
+                        }
+                    } else if (loading) Skeleton(height = 52.dp, radius = 0.dp)
+                    HorizontalDivider(color = p.line)
+                    val (name, detail) = modelWords(model, traits, models)
+                    val provider = ProviderUsage.agentOf(NewTask("", "", null, model, emptyList(), null).provider ?: "", providers)
+                    OptionRow(tr("Model"), Glyphs.SmartToy, if (detail.isEmpty()) name else "$name · $detail",
+                        mark = if (provider != null && model != "auto") ({ ProviderLogo(ModelRows.logoKey(ModelRows.Provider(provider.id, provider.name, provider.kind, provider.ready, provider.agent)), 18) }) else null) { picking = true }
                 }
                 val projectCwd = activeProject?.cwd?.takeIf { it.isNotBlank() }
-                if (cwd == NewTask.AUTO) Text(
-                    if (projectCwd != null) tr("Starts in the project's folder: {path}", "path" to FolderRefs.homePath(projectCwd)) else tr("Dreamshift picks the folder from the chat, or makes a new one."),
-                    style = MaterialTheme.typography.bodySmall, color = p.inkFaint,
-                ) else Text(FolderRefs.homePath(cwd), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
-                if (places.isNotEmpty()) Picker(tr("Runs on"), places.map { it.id to it.name }, place ?: "", icon = { id -> PlaceIcon(places.firstOrNull { it.id == id }) }) { place = it; picked = it }
-                else if (loading) Skeleton(height = 56.dp, radius = 4.dp)
-                ModelField(model, traits, models, providers) { picking = true }
+                if (cwd != NewTask.AUTO) OptionNote(FolderRefs.homePath(cwd))
+                else if (projectCwd != null) OptionNote(tr("Starts in the project's folder: {path}", "path" to FolderRefs.homePath(projectCwd)))
             }
-            if (offline) Text(tr("Offline · view only"), color = p.inkFaint, style = MaterialTheme.typography.bodySmall)
-            (error ?: shared?.why)?.let { Text(it, color = p.danger, style = MaterialTheme.typography.bodySmall) }
-            if (moreWaiting) Text(if (prompt.isBlank()) tr("Reopen New chat to recover the saved draft.") else tr("Send or clear this draft, then reopen New chat to recover the previous one."), color = p.inkMuted, style = MaterialTheme.typography.bodySmall)
-            Button(
-                onClick = {
-                    val isIncognito = incognito && incognitoOn && activeProject == null
-                    val cron = if (isIncognito) null else repeatSchedule.toCron()
-                    val tz = if (cron != null) ZoneId.systemDefault().id else null
-                    onStart(NewTask(prompt, sendCwd, place, sendModel, files, null, isIncognito, sendTraits, if (isIncognito) null else activeProject?.id, cron, tz))
-                },
-                enabled = (prompt.isNotBlank() || files.isNotEmpty()) && sendCwd.isNotBlank() && !sending && !offline && !waits,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (sending) tr("Starting…") else tr("Start##verb"), Modifier.busy(sending))
+            if (incognitoOn) {
+                OptionGroup {
+                    val turn: (Boolean) -> Unit = { on ->
+                        incognito = on
+                        if (on) {
+                            pickedProjectId = null
+                            repeatSchedule = repeatSchedule.copy(kind = RepeatSchedule.Kind.OFF)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().toggleable(incognito, role = Role.Switch, onValueChange = turn).heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Glyphs.Shield, null, Modifier.size(IconSize.row), tint = p.inkMuted)
+                        Text(tr("Incognito"), Modifier.weight(1f), color = p.ink)
+                        Switch(incognito, null, colors = tdSwitchColors())
+                    }
+                }
             }
         }
     }
@@ -404,35 +424,53 @@ fun NewTaskScreen(
     }
 }
 
-/** New task's model as a field like the others: "Default", or the provider's logo, the model and its options
- *  ("Opus 5.6 · Medium"). A tap opens the model picker (ModelSheet), the same as a task's. */
-@Composable
-private fun ModelField(model: String, traits: Map<String, JsonPrimitive>, models: List<Model>, providers: List<ProviderUsage>, onClick: () -> Unit) {
-    val p = LocalPalette.current
+private fun folderName(cwd: String) = cwd.trimEnd('/').substringAfterLast('/').ifEmpty { cwd }
+
+/** New chat's model in words: "Default", or its name and its options ("Opus 5.6", "Medium"). */
+private fun modelWords(model: String, traits: Map<String, JsonPrimitive>, models: List<Model>): Pair<String, String> {
     val n = NewTask("", "", null, model, emptyList(), null)
     val pick = ModelRows.Pick(n.provider ?: "", n.modelId ?: "")
-    val m = models.firstOrNull { it.provider == pick.provider && it.id == pick.model }
-    val provider = ProviderUsage.agentOf(pick.provider, providers)
     val detail = ModelOptions.detail(optionsOf(models, pick), traits).split(" · ").filter { it.isNotEmpty() }.joinToString(" · ") { tr(it) }
-    val name = when (model) { "" -> tr("Default"); "auto" -> tr("Automatic"); else -> m?.label?.ifBlank { null } ?: pick.model }
-    // The same outlined field as Folder and Runs on; a layer on top takes the tap (a read-only field keeps its own).
-    Box(Modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            value = if (detail.isEmpty()) name else "$name · $detail",
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            label = { Text(tr("Model")) },
-            leadingIcon = when {
-                model == "auto" -> ({ Icon(Icons.Filled.Refresh, null, tint = p.ink, modifier = Modifier.size(IconSize.row)) })
-                provider != null -> ({ ProviderLogo(ModelRows.logoKey(ModelRows.Provider(provider.id, provider.name, provider.kind, provider.ready, provider.agent)), 20) })
-                else -> null
-            },
-            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Box(Modifier.matchParentSize().padding(top = 8.dp).clickable(onClick = onClick)
-            .semantics { contentDescription = listOf(tr("Model"), name, detail).filter { it.isNotEmpty() }.joinToString(", ") })
+    val name = when (model) { "" -> tr("Default"); "auto" -> tr("Automatic"); else -> models.firstOrNull { it.provider == pick.provider && it.id == pick.model }?.label?.ifBlank { null } ?: pick.model }
+    return name to detail
+}
+
+/** The + sheet's rows that belong together, on one card. */
+@Composable
+private fun OptionGroup(content: @Composable () -> Unit) {
+    val p = LocalPalette.current
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.surface).border(1.dp, p.line, RoundedCornerShape(14.dp))) { content() }
+}
+
+@Composable
+private fun OptionNote(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = LocalPalette.current.inkFaint, modifier = Modifier.padding(horizontal = 14.dp))
+
+/** One option: its name and its value; a tap opens its picker. */
+@Composable
+private fun OptionRow(label: String, icon: ImageVector, value: String, mark: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, null, Modifier.size(IconSize.row), tint = p.inkMuted)
+        Text(label, color = p.ink, maxLines = 1)
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
+            mark?.invoke()
+            Text(value, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(IconSize.row), tint = p.inkFaint)
+    }
+}
+
+/** One source of a file on top of the + sheet. `says`: what a screen reader reads when the label is short. */
+@Composable
+private fun SourceTile(label: String, icon: ImageVector, enabled: Boolean, modifier: Modifier, says: String = label, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Column(
+        modifier.clip(RoundedCornerShape(14.dp)).background(p.surface).border(1.dp, p.line, RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = says }.padding(vertical = 12.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, null, Modifier.size(IconSize.row), tint = if (enabled) p.ink else p.inkFaint)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = if (enabled) p.ink else p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -454,25 +492,4 @@ data class NewTask(
     companion object { const val AUTO = "auto" }
     val provider: String? get() = when (model) { "" -> null; "auto" -> "auto"; else -> model.substringBefore('\u0000') }
     val modelId: String? get() = when (model) { "" -> null; "auto" -> "auto"; else -> model.substringAfter('\u0000') }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Picker(label: String, items: List<Pair<String, String>>, value: String, icon: (@Composable (String) -> Unit)? = null, onPick: (String) -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
-        OutlinedTextField(
-            value = items.firstOrNull { it.first == value }?.second ?: value,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text(label) },
-            // Each place with its kind icon, as on Environments (red while it cannot be reached).
-            leadingIcon = icon?.let { i -> { i(value) } },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
-            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
-        )
-        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            items.forEach { (id, name) -> DropdownMenuItem(text = { Text(name) }, leadingIcon = icon?.let { i -> { i(id) } }, onClick = { onPick(id); open = false }) }
-        }
-    }
 }

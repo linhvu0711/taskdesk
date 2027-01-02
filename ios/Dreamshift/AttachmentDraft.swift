@@ -263,7 +263,6 @@ struct AttachButton: View {
     /// Optional action to open the `@` folder reference picker.
     var onFolderRef: (() -> Void)? = nil
     @State private var photos = false
-    @State private var picked: [PhotosPickerItem] = []
     @State private var camera = false
     @State private var importer = false
 
@@ -291,20 +290,42 @@ struct AttachButton: View {
                 .contentShape(Rectangle())
         }
         .accessibilityLabel(tr("Attach"))
-        .photosPicker(isPresented: $photos, selection: $picked, maxSelectionCount: 10, matching: .any(of: [.images, .screenshots]))
-        .onChange(of: picked) { _, list in
-            guard !list.isEmpty else { return }
-            picked = []
-            Task { await files.addPhotos(list, api: api) }
-        }
-        .fileImporter(isPresented: $importer, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-            if case let .success(urls) = result { files.addFiles(urls, api: api) }
-        }
-        .onChange(of: camera) { _, up in files.covered = up }
-        .fullScreenCover(isPresented: $camera) {
-            CameraPicker { img in if let img { files.addImage(img, name: "camera-\(Int(Date().timeIntervalSince1970))", api: api) } }
-                .ignoresSafeArea()
-        }
+        .attachSources(files: files, api: api, photos: $photos, camera: $camera, importer: $importer)
+    }
+}
+
+/// The pickers behind Attach (photos, camera, files), each opened by its flag: the paperclip's menu (AttachButton) and
+/// New chat's + sheet (NewTaskView) share them.
+private struct AttachSources: ViewModifier {
+    @ObservedObject var files: AttachmentDraft
+    let api: API?
+    @Binding var photos: Bool
+    @Binding var camera: Bool
+    @Binding var importer: Bool
+    @State private var picked: [PhotosPickerItem] = []
+
+    func body(content: Content) -> some View {
+        content
+            .photosPicker(isPresented: $photos, selection: $picked, maxSelectionCount: 10, matching: .any(of: [.images, .screenshots]))
+            .onChange(of: picked) { _, list in
+                guard !list.isEmpty else { return }
+                picked = []
+                Task { await files.addPhotos(list, api: api) }
+            }
+            .fileImporter(isPresented: $importer, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                if case let .success(urls) = result { files.addFiles(urls, api: api) }
+            }
+            .onChange(of: camera) { _, up in files.covered = up }
+            .fullScreenCover(isPresented: $camera) {
+                CameraPicker { img in if let img { files.addImage(img, name: "camera-\(Int(Date().timeIntervalSince1970))", api: api) } }
+                    .ignoresSafeArea()
+            }
+    }
+}
+
+extension View {
+    func attachSources(files: AttachmentDraft, api: API?, photos: Binding<Bool>, camera: Binding<Bool>, importer: Binding<Bool>) -> some View {
+        modifier(AttachSources(files: files, api: api, photos: photos, camera: camera, importer: importer))
     }
 }
 

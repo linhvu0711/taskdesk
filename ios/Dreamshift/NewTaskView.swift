@@ -1,6 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// New chat: an empty chat with the reply box of every chat. Its + opens one sheet with the files and every option
+/// (`optionsSheet`); what differs from the defaults shows as chips over the box. The Chat / Bot switch is in the bar.
 struct NewTaskView: View {
     /// New task in a project (Projects.swift): the head says so and the task goes into it (`projectId`); the project's
     /// folder replaces Automatic on the server, a folder picked here wins.
@@ -44,7 +46,16 @@ struct NewTaskView: View {
     @State private var models: [ModelItem] = []
     @State private var providers: [ProviderUsage] = []
     @State private var pickingModel = false
-    @State private var showHireBot = false
+    /// The + sheet: files, then the options.
+    @State private var showOptions = false
+    /// What a row of the + sheet opens over New chat itself, once the sheet is gone (two sheets never open at once).
+    @State private var afterOptions: (() -> Void)?
+    @State private var photos = false
+    @State private var camera = false
+    @State private var importer = false
+    /// The switch in the bar: this chat, or a Bot to hire (HireBotForm) with what was typed there.
+    @State private var bot = false
+    @State private var botDraft: String?
     @State private var error: String?
     /// The project of a draft that did not start and came back here (when New task opened outside a project).
     @State private var draftProject: String?
@@ -72,232 +83,22 @@ struct NewTaskView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                if store.offline { Section { OfflineNote() }.listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
-                Section(tr("Chat")) {
-                    // As in the reply box: tap the mic to speak the task, live grey text shows while recording and
-                    // transcribing, ✓ puts the cleaned text into the box to edit, and Start sends it once ready.
-                    VoiceObserving(voice: voice, dictation: dictation) {
-                        let livePreview = [dictationJobs.preview(DictationJobs.newTask), voice.phase != .idle ? dictation.live : ""]
-                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                            .filter { !$0.isEmpty }
-                            .joined(separator: " ")
-                        VStack(alignment: .leading, spacing: 4) {
-                            ZStack(alignment: .topLeading) {
-                                if prompt.isEmpty, !livePreview.isEmpty {
-                                    Text(livePreview)
-                                        .font(.body).foregroundStyle(Palette.inkFaint)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .allowsHitTesting(false)
-                                }
-                                TextField(livePreview.isEmpty ? tr("What should the agent do?") : "", text: Binding(get: { prompt }, set: { next in
-                                    let grew = next.count == prompt.count + 1
-                                    prompt = next
-                                    if grew && FolderRefRules.atTrigger(next) && store.api != nil && !store.offline && !incognito {
-                                        folderRefFromAt = true
-                                        showFolderRef = true
-                                    }
-                                }), axis: .vertical)
-                                    .lineLimit(4 ... 12).focused($focused)
-                                    .pastesFiles(into: files, api: store.api, focused: focused)
-                            }
-                            if !prompt.isEmpty, !livePreview.isEmpty {
-                                Text(livePreview)
-                                    .font(.body).foregroundStyle(Palette.inkFaint)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(alignment: .center, spacing: 8) {
-                                if voice.phase == .idle {
-                                    AttachButton(files: files, api: store.api,
-                                                 onFolderRef: (store.api != nil && !store.offline && !incognito) ? {
-                                                     folderRefFromAt = false
-                                                     showFolderRef = true
-                                                 } : nil).composerSlot()
-                                    DictationStatus(dictation: dictation, quietWhileRecording: true)
-                                    Spacer()
-                                } else {
-                                    VoiceRecordingBar(voice: voice, dictation: dictation, done: stopToBox)
-                                }
-                                if dictation.busy && voice.phase == .idle {
-                                    ShimmerMark(size: 20).frame(width: 34, height: 34)
-                                } else if store.me?.micShown != false && voice.phase == .idle {
-                                    VoiceMicButton(voice: voice, dictation: dictation, prepare: { focused = false; dictation.prefix = prompt },
-                                                   stop: stopToBox)
-                                    .composerSlot()
-                                }
-                            }
-                            .animation(.easeOut(duration: 0.18), value: voice.phase)
-                            DictationJobStatus(box: DictationJobs.newTask, sends: !repeatSchedule.needsWords)
-                            if refused && speaking && repeatSchedule.needsWords {
-                                Text(tr("A chat that repeats needs written words: wait for the dictated text, or turn Repeat off."))
-                                    .font(.footnote).foregroundStyle(Palette.danger)
-                            }
-                        }
-                        .onChange(of: speaking) { _, on in if !on { refused = false } }
+            Group {
+                if bot && canBot {
+                    HireBotForm(initial: prompt, inline: true, draft: $botDraft) { id in
+                        dismiss()
+                        onCreated(id)
                     }
-                    if !files.isEmpty {
-                        AttachmentChips(files: files)
-                    }
-                }
-                if !incognito {
-                    Section {
-                        Button { pickingRepeat = true } label: {
-                            HStack(spacing: 8) {
-                                Label(tr("Repeat"), systemImage: "repeat").foregroundStyle(Palette.ink)
-                                Spacer(minLength: 8)
-                                Text(repeatSchedule.words).foregroundStyle(.secondary).lineLimit(1)
-                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.inkFaint)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    } footer: {
-                        if repeatSchedule.kind != .off {
-                            Text(tr("First run starts now, then it repeats on this schedule."))
-                        }
-                    }
-                }
-                if !voiceOutbox.unsentNewTasks.isEmpty {
-                    Section {
-                        ForEach(voiceOutbox.unsentNewTasks) { it in unsentRow(it) }
-                    } header: { Text(tr("Not started")) } footer: {
-                        Text(tr("These new chats by voice could not start. The recordings are kept on this {device} until you send or delete them.", ["device": Device.name]))
-                    }
-                }
-                if store.me?.incognito == true {
-                    Section {
-                        Toggle(isOn: $incognito) { Label(tr("Incognito"), systemImage: "eyeglasses") }
-                            .tint(Palette.live) // the global tint (ink) is near white in dark mode: the white knob would vanish
-                            .onChange(of: incognito) { _, on in
-                                if on {
-                                    pickedProjectId = nil
-                                    repeatSchedule.kind = .off
-                                }
-                            }
-                    } footer: {
-                        Text(incognito ? tr("The agent runs in an empty box. It knows nothing of you, your files, memory or connectors, and nothing of the server.") : tr("An agent that knows nothing of you."))
-                    }
-                }
-                if !incognito {
-                    Section {
-                        Menu {
-                            Button {
-                                pickedProjectId = nil
-                            } label: {
-                                if activeProject == nil { Label(tr("No project"), systemImage: "checkmark") } else { Text(tr("No project")) }
-                            }
-                            if let list = store.projects?.projects, !list.isEmpty {
-                                ForEach(list) { p in
-                                    Button {
-                                        pickedProjectId = p.id
-                                    } label: {
-                                        if activeProject?.id == p.id { Label(p.name, systemImage: "checkmark") } else { Text(p.name) }
-                                    }
-                                }
-                            }
-                            Divider()
-                            Button(tr("New project…"), systemImage: "folder.badge.plus") {
-                                creatingProject = true
-                            }
-                            .disabled(store.offline)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Text(tr("Project")).foregroundStyle(Palette.ink)
-                                Spacer(minLength: 8)
-                                Text(activeProject?.name ?? tr("No project")).foregroundStyle(.secondary).lineLimit(1)
-                                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(Palette.inkFaint)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                if store.me?.caps?.bots == true && !incognito && files.isEmpty && activeProject == nil {
-                    Section {
-                        Button { showHireBot = true } label: {
-                            Label(tr("Hire a Bot"), systemImage: "person.badge.plus")
-                        }
-                        .disabled(store.offline)
-                    } footer: {
-                        Text(tr("A teammate with a job and its own schedule"))
-                    }
-                }
-                // Developer off (Optional features): no folder, model or place here, like the web's New task; the task
-                // starts on the Automatic folder, the default model and the place New chat opened on (`create`).
-                if !incognito && store.developer {
-                Section {
-                    NavigationLink {
-                        FolderSearchView(
-                            current: cwd,
-                            title: tr("Folder"),
-                            noneLabel: tr("Automatic"),
-                            noneValue: "auto",
-                            initialFolders: folders
-                        ) { picked in
-                            cwd = picked ?? "auto"
-                        }
-                    } label: {
-                        LabeledContent(tr("Folder")) {
-                            Text(cwd == "auto" ? tr("Automatic") : DefaultFolderRow.name(cwd))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    if !cwd.isEmpty && cwd != "auto" { Text(FolderRefRules.homePath(cwd)).font(.caption).foregroundStyle(.secondary) }
-                } footer: {
-                    if cwd == "auto", let f = activeProject?.cwd, !f.isEmpty {
-                        Text(tr("Default working folder: {folder}", ["folder": FolderRefRules.homePath(f)]))
-                    } else if cwd == "auto" { Text(tr("Dreamshift picks the folder from the chat, or makes a new one.")) }
-                }
-                }
-                if !incognito && store.developer { Section { modelField } }
-                if store.places.count > 1 && !incognito && store.developer {
-                    Section {
-                        Picker(tr("Runs on"), selection: Binding(get: { place }, set: { place = $0; pickedPlace = $0 })) {
-                            // Ids for NewChatDraftUITests: a row's label is the whole PlaceRowLabel (name, memory, chats).
-                            ForEach(store.places) { p in PlaceRowLabel(place: p).accessibilityIdentifier("place-\(p.id)").tag(p.id) }
-                        }
-                        .pickerStyle(.navigationLink)
-                        .accessibilityIdentifier("newchat-runs-on")
-                    } header: { Text(tr("Place")) } footer: {
-                        Text(tr("Every place has the same account, connectors and logins."))
-                    }
-                }
-                if let error { Text(error).foregroundStyle(.red) }
-                // More drafts that did not start wait: one comes back each time New task opens empty (web NewSession).
-                if !store.waitingDrafts.isEmpty {
-                    Text(prompt.isEmpty ? tr("Reopen New chat to recover the saved draft.") : tr("Send or clear this draft, then reopen New chat to recover the previous one."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    emptyChat
                 }
             }
-            .sheet(isPresented: $pickingModel) {
-                if let api = store.api {
-                    ModelPicker(current: model ?? .init(provider: "", model: ""), picked: traits, api: api,
-                                startTab: UserDefaults.standard.string(forKey: "demoModelTab"), onTraits: { traits = $0 }) { provider, m in
-                        pickingModel = false
-                        let next = ModelRows.Pick(provider: provider, model: m ?? (provider == "auto" ? "auto" : ""))
-                        if next != model { traits = [:] }  // a new model starts with its defaults
-                        model = next
-                    }
-                }
-            }
-            .sheet(isPresented: $creatingProject) {
-                ProjectEditorSheet(onCreated: { id in pickedProjectId = id })
-                    .environmentObject(store)
-            }
-            .sheet(isPresented: $showHireBot) {
-                HireBotSheet(initial: prompt) { id in
-                    dismiss()
-                    onCreated(id)
-                }
-                .environmentObject(store)
-            }
-            .sheet(isPresented: $pickingRepeat) {
-                RepeatPickerSheet(initial: repeatSchedule, edit: false) { picked in
-                    repeatSchedule = picked
-                }
-            }
+            .sheet(isPresented: $showOptions, onDismiss: {
+                let next = afterOptions
+                afterOptions = nil
+                if let next { next() } else { focused = true }
+            }) { optionsSheet }
+            .attachSources(files: files, api: store.api, photos: $photos, camera: $camera, importer: $importer)
             .sheet(isPresented: $showFolderRef) {
                 if let api = store.api {
                     let base = cwd == "auto" ? (activeProject?.cwd ?? "") : cwd
@@ -308,13 +109,22 @@ struct NewTaskView: View {
                 }
             }
             .navigationTitle(activeProject.map { tr("New chat in {project}", ["project": $0.name]) } ?? tr("New chat"))
-            .scrollDismissesKeyboard(.interactively)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("Start##verb")) { start() }
-                        .disabled((prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !dictationJobs.working(DictationJobs.newTask) && voice.phase == .idle) || cwd.isEmpty || store.offline)
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Image(systemName: "xmark").iconSize(.regular, weight: .semibold) }
+                        .accessibilityLabel(tr("Cancel"))
+                }
+                if canBot {
+                    ToolbarItem(placement: .principal) {
+                        Picker(tr("New chat"), selection: $bot) {
+                            Text(tr("Chat")).tag(false)
+                            Text(tr("Bot")).tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 180)
+                        .accessibilityIdentifier("newchat-kind")
+                    }
                 }
             }
             // A share that came while New task is open already.
@@ -371,8 +181,16 @@ struct NewTaskView: View {
                 traits = ["effort": .choice("high"), "fastMode": .on(true)]
             }
             if UserDefaults.standard.bool(forKey: "demoNewModels") {
-                Task { try? await Task.sleep(for: .seconds(2)); pickingModel = true }
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    showOptions = true
+                    try? await Task.sleep(for: .seconds(1))
+                    pickingModel = true
+                }
             }
+            // `-demoNewOptions 1`: the + sheet; `-demoNewBot 1`: the switch on Bot.
+            if UserDefaults.standard.bool(forKey: "demoNewOptions") { Task { try? await Task.sleep(for: .seconds(2)); showOptions = true } }
+            bot = UserDefaults.standard.bool(forKey: "demoNewBot")
             // The Model row's shots and `-demoNewNoFocus 1` (NewChatDraftUITests): no keyboard over the form.
             focused = UserDefaults.standard.string(forKey: "demoNewModel") == nil && !UserDefaults.standard.bool(forKey: "demoNewNoFocus")
             #else
@@ -408,29 +226,399 @@ struct NewTaskView: View {
         }
     }
 
+    private var canBot: Bool { store.me?.caps?.bots == true }
+
+    /// The chat before its first message: the question in the middle, the reply box at the bottom.
+    private var emptyChat: some View {
+        GeometryReader { room in
+            ScrollView {
+                VStack(spacing: 20) {
+                    if store.offline { OfflineNote() }
+                    if !voiceOutbox.unsentNewTasks.isEmpty { unsent }
+                    Spacer(minLength: 0)
+                    VStack(spacing: 8) {
+                        Text(incognito ? tr("What should the incognito agent do?") : tr("What should the agent do?"))
+                            .font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
+                            .accessibilityAddTraits(.isHeader)
+                        if incognito {
+                            Text(tr("The agent runs in an empty box. It knows nothing of you, your files, memory or connectors, and nothing of the server."))
+                                .font(.subheadline).foregroundStyle(Palette.inkMuted)
+                        }
+                    }
+                    .multilineTextAlignment(.center)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 24).padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: room.size.height)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .background(Palette.bg)
+        .safeAreaInset(edge: .bottom, spacing: 0) { composer.background(Palette.bg) }
+    }
+
+    /// Voice tasks that did not start (VoiceOutbox), kept here until they are sent or deleted.
+    private var unsent: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(tr("Not started")).font(.footnote.weight(.semibold)).foregroundStyle(Palette.inkMuted)
+            ForEach(voiceOutbox.unsentNewTasks) { it in
+                unsentRow(it)
+                    .padding(12)
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
+            }
+            Text(tr("These new chats by voice could not start. The recordings are kept on this {device} until you send or delete them.", ["device": Device.name]))
+                .font(.footnote).foregroundStyle(Palette.inkMuted)
+        }
+    }
+
+    /// The reply box as in an open chat (TaskDetailView.composerContent): + and the text in one pill, then the mic or
+    /// Start. Tap the mic to speak: live grey text shows while recording and transcribing, ✓ puts the cleaned text
+    /// into the box to edit, and Start sends it once ready.
+    private var composer: some View {
+        VoiceObserving(voice: voice, dictation: dictation) {
+            let livePreview = [dictationJobs.preview(DictationJobs.newTask), voice.phase != .idle ? dictation.live : ""]
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " ")
+            let blank = prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            VStack(alignment: .leading, spacing: 6) {
+                if let error { Text(error).font(.footnote).foregroundStyle(Palette.danger).padding(.horizontal, 4) }
+                // More drafts that did not start wait: one comes back each time New task opens empty (web NewSession).
+                if !store.waitingDrafts.isEmpty {
+                    Text(prompt.isEmpty ? tr("Reopen New chat to recover the saved draft.") : tr("Send or clear this draft, then reopen New chat to recover the previous one."))
+                        .font(.footnote).foregroundStyle(Palette.inkMuted).padding(.horizontal, 4)
+                }
+                if refused && speaking && repeatSchedule.needsWords {
+                    Text(tr("A chat that repeats needs written words: wait for the dictated text, or turn Repeat off."))
+                        .font(.footnote).foregroundStyle(Palette.danger).padding(.horizontal, 4)
+                }
+                DictationStatus(dictation: dictation, quietWhileRecording: true)
+                DictationJobStatus(box: DictationJobs.newTask, sends: !repeatSchedule.needsWords)
+                AttachmentChips(files: files)
+                changedOptions
+                // While recording, the pill takes the box's place: the words so far stay in view above it.
+                if voice.phase != .idle, !(blank && livePreview.isEmpty) {
+                    (Text(blank ? "" : prompt + " ").foregroundColor(Palette.ink) + Text(livePreview).foregroundColor(Palette.inkFaint))
+                        .lineLimit(1 ... 4).truncationMode(.head)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14).padding(.vertical, 12)
+                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Composer.row / 2, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: Composer.row / 2, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
+                }
+                HStack(alignment: .bottom, spacing: 8) {
+                    if voice.phase == .idle { box(livePreview) } else { VoiceRecordingBar(voice: voice, dictation: dictation, done: stopToBox) }
+                    if blank && !speaking && !dictation.busy && store.me?.micShown != false {
+                        VoiceMicButton(voice: voice, dictation: dictation, prepare: { focused = false; dictation.prefix = prompt }, stop: stopToBox)
+                            .composerSlot()
+                    } else {
+                        let off = (blank && !speaking) || cwd.isEmpty || store.offline
+                        Button { start() } label: {
+                            Image(systemName: "arrow.up").iconSize(.regular, weight: .bold)
+                                .frame(width: Composer.knob, height: Composer.knob)
+                                .background(Palette.ink.opacity(off ? 0.3 : 1), in: Circle())
+                                .foregroundStyle(Palette.onInk)
+                                .contentShape(.hoverEffect, Circle())
+                                .hoverEffect(.highlight)
+                        }
+                        .buttonStyle(.plain)
+                        .composerSlot()
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .disabled(off)
+                        .accessibilityLabel(tr("Start##verb"))
+                        .accessibilityIdentifier("newchat-start")
+                    }
+                }
+                .animation(Motion.tap, value: voice.phase)
+            }
+            .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 6)
+            .onChange(of: speaking) { _, on in if !on { refused = false } }
+        }
+    }
+
+    /// The pill: + at its left end, then the text (1 to 6 lines).
+    private func box(_ livePreview: String) -> some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            Button {
+                focused = false
+                showOptions = true
+            } label: {
+                Image(systemName: "plus").iconSize(.regular, weight: .semibold).foregroundStyle(Palette.inkMuted)
+                    .frame(width: 44, height: Composer.row).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tr("Files and options"))
+            .accessibilityIdentifier("newchat-plus")
+            VStack(alignment: .leading, spacing: 2) {
+                ZStack(alignment: .topLeading) {
+                    if prompt.isEmpty, !livePreview.isEmpty {
+                        Text(livePreview).foregroundStyle(Palette.inkFaint).lineLimit(1 ... 4).truncationMode(.head)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .allowsHitTesting(false)
+                    }
+                    TextField(livePreview.isEmpty ? tr("Describe what to do") : "", text: Binding(get: { prompt }, set: { next in
+                        let grew = next.count == prompt.count + 1
+                        prompt = next
+                        if grew && FolderRefRules.atTrigger(next) && canRefFolder {
+                            folderRefFromAt = true
+                            showFolderRef = true
+                        }
+                    }), axis: .vertical)
+                        .lineLimit(1 ... 6).focused($focused)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .pastesFiles(into: files, api: store.api, focused: focused)
+                        .accessibilityIdentifier("newchat-input")
+                }
+                if !prompt.isEmpty, !livePreview.isEmpty {
+                    Text(livePreview).foregroundStyle(Palette.inkFaint).lineLimit(1 ... 4).truncationMode(.head)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.trailing, 14).padding(.vertical, 12)
+            .frame(minHeight: Composer.row)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Composer.row / 2, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Composer.row / 2, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
+    }
+
+    private var canRefFolder: Bool { store.api != nil && !store.offline && !incognito }
+
+    /// The place when it is not the default one: a chat that starts on another computer says so.
+    private var otherPlace: PlaceItem? {
+        guard store.developer, store.places.count > 1, let p = store.places.first(where: { $0.id == place }), !p.default else { return nil }
+        return p
+    }
+
+    private struct Changed: Identifiable {
+        let id: String
+        let icon: String
+        let text: String
+    }
+
+    private var changed: [Changed] {
+        if incognito { return [Changed(id: "incognito", icon: "eyeglasses", text: tr("Incognito"))] }
+        var on: [Changed] = []
+        if let p = activeProject { on.append(Changed(id: "project", icon: "tray", text: p.name)) }
+        if repeatSchedule.kind != .off { on.append(Changed(id: "repeat", icon: "repeat", text: repeatSchedule.words)) }
+        guard store.developer else { return on }
+        if cwd != "auto", !cwd.isEmpty { on.append(Changed(id: "folder", icon: "folder", text: DefaultFolderRow.name(cwd))) }
+        if let p = otherPlace { on.append(Changed(id: "place", icon: "desktopcomputer", text: p.name)) }
+        if model != nil { on.append(Changed(id: "model", icon: "cpu", text: modelWords.name)) }
+        return on
+    }
+
+    /// What differs from the defaults, over the box: a tap opens the + sheet, where it is changed back.
+    @ViewBuilder private var changedOptions: some View {
+        let on = changed
+        if !on.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(on) { o in
+                        Button {
+                            focused = false
+                            showOptions = true
+                        } label: {
+                            Label(o.text, systemImage: o.icon)
+                                .font(.footnote.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                                .padding(.horizontal, 12).frame(height: 32)
+                                .background(Palette.surfaceStrong, in: Capsule())
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressableStyle())
+                        .accessibilityIdentifier("newchat-chip-\(o.id)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Closes the + sheet, then does `next` over New chat.
+    private func after(_ next: @escaping () -> Void) {
+        afterOptions = next
+        showOptions = false
+    }
+
+    private func tile(_ label: String, _ icon: String, _ act: @escaping () -> Void) -> some View {
+        Button { after(act) } label: {
+            VStack(spacing: 6) {
+                Image(systemName: icon).iconSize(.regular).frame(height: 22)
+                Text(label).font(.footnote).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(Palette.ink)
+            .frame(maxWidth: .infinity).padding(.vertical, 12).padding(.horizontal, 4)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+    }
+
+    /// The + sheet: the files on top, then every option of the chat.
+    private var optionsSheet: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack(spacing: 8) {
+                        if UIImagePickerController.isSourceTypeAvailable(.camera) { tile(tr("Camera"), "camera") { camera = true } }
+                        tile(tr("Photos"), "photo.on.rectangle") { photos = true }
+                        tile(tr("File"), "doc") { importer = true }
+                        if canRefFolder {
+                            tile(tr("Folder"), "at") {
+                                folderRefFromAt = false
+                                showFolderRef = true
+                            }
+                            .accessibilityLabel(tr("Reference a folder"))
+                        }
+                        if Clipboard.hasAttachments { tile(tr("Paste"), "doc.on.clipboard") { files.paste(api: store.api); focused = true } }
+                    }
+                }
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                if !incognito {
+                    Section {
+                        projectRow
+                        Button { pickingRepeat = true } label: {
+                            optionRow(tr("Repeat"), "repeat") { Text(repeatSchedule.words).foregroundStyle(.secondary).lineLimit(1) }
+                        }
+                        .buttonStyle(.plain)
+                    } footer: {
+                        if repeatSchedule.kind != .off { Text(tr("First run starts now, then it repeats on this schedule.")) }
+                    }
+                }
+                // Developer off (Optional features): no folder, model or place here, like the web's New task; the task
+                // starts on the Automatic folder, the default model and the place New chat opened on (`create`).
+                if !incognito && store.developer {
+                    Section {
+                        NavigationLink {
+                            FolderSearchView(current: cwd, title: tr("Folder"), noneLabel: tr("Automatic"), noneValue: "auto", initialFolders: folders) { picked in
+                                cwd = picked ?? "auto"
+                            }
+                        } label: {
+                            LabeledContent {
+                                Text(cwd == "auto" ? tr("Automatic") : DefaultFolderRow.name(cwd)).foregroundStyle(.secondary).lineLimit(1)
+                            } label: {
+                                Label(tr("Folder"), systemImage: "folder").foregroundStyle(Palette.ink)
+                            }
+                        }
+                        if store.places.count > 1 {
+                            Picker(selection: Binding(get: { place }, set: { place = $0; pickedPlace = $0 })) {
+                                // Ids for NewChatDraftUITests: a row's label is the whole PlaceRowLabel (name, memory, chats).
+                                ForEach(store.places) { p in PlaceRowLabel(place: p).accessibilityIdentifier("place-\(p.id)").tag(p.id) }
+                            } label: {
+                                Label(tr("Runs on"), systemImage: "desktopcomputer").foregroundStyle(Palette.ink)
+                            }
+                            .pickerStyle(.navigationLink)
+                            .accessibilityIdentifier("newchat-runs-on")
+                        }
+                        modelField
+                    } footer: {
+                        if cwd != "auto", !cwd.isEmpty { Text(FolderRefRules.homePath(cwd)) }
+                        else if let f = activeProject?.cwd, !f.isEmpty { Text(tr("Default working folder: {folder}", ["folder": FolderRefRules.homePath(f)])) }
+                    }
+                }
+                if store.me?.incognito == true {
+                    Section {
+                        Toggle(isOn: $incognito) { Label(tr("Incognito"), systemImage: "eyeglasses").foregroundStyle(Palette.ink) }
+                            .tint(Palette.live) // the global tint (ink) is near white in dark mode: the white knob would vanish
+                            .onChange(of: incognito) { _, on in
+                                if on {
+                                    pickedProjectId = nil
+                                    repeatSchedule.kind = .off
+                                }
+                            }
+                    }
+                }
+            }
+            .navigationTitle(tr("Files and options"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { showOptions = false } }
+            }
+            .sheet(isPresented: $pickingModel) {
+                if let api = store.api {
+                    ModelPicker(current: model ?? .init(provider: "", model: ""), picked: traits, api: api,
+                                startTab: UserDefaults.standard.string(forKey: "demoModelTab"), onTraits: { traits = $0 }) { provider, m in
+                        pickingModel = false
+                        let next = ModelRows.Pick(provider: provider, model: m ?? (provider == "auto" ? "auto" : ""))
+                        if next != model { traits = [:] }  // a new model starts with its defaults
+                        model = next
+                    }
+                }
+            }
+            .sheet(isPresented: $creatingProject) {
+                ProjectEditorSheet(onCreated: { id in pickedProjectId = id })
+                    .environmentObject(store)
+            }
+            .sheet(isPresented: $pickingRepeat) {
+                RepeatPickerSheet(initial: repeatSchedule, edit: false) { picked in
+                    repeatSchedule = picked
+                }
+            }
+        }
+        .environmentObject(store)
+        .presentationDetents([.fraction(0.72), .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func optionRow<V: View>(_ label: String, _ icon: String, chevron: String = "chevron.right", @ViewBuilder value: () -> V) -> some View {
+        HStack(spacing: 8) {
+            Label(label, systemImage: icon).foregroundStyle(Palette.ink)
+            Spacer(minLength: 8)
+            value()
+            Image(systemName: chevron).font(.footnote.weight(.semibold)).foregroundStyle(Palette.inkFaint)
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var projectRow: some View {
+        Menu {
+            Button {
+                pickedProjectId = nil
+            } label: {
+                if activeProject == nil { Label(tr("No project"), systemImage: "checkmark") } else { Text(tr("No project")) }
+            }
+            ForEach(store.projects?.projects ?? []) { p in
+                Button {
+                    pickedProjectId = p.id
+                } label: {
+                    if activeProject?.id == p.id { Label(p.name, systemImage: "checkmark") } else { Text(p.name) }
+                }
+            }
+            Divider()
+            Button(tr("New project…"), systemImage: "folder.badge.plus") { creatingProject = true }
+                .disabled(store.offline)
+        } label: {
+            optionRow(tr("Project"), "tray", chevron: "chevron.up.chevron.down") {
+                Text(activeProject?.name ?? tr("No project")).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
     /// The model as a row like Folder: "Default", or the provider's logo, the model and its options ("Opus 5.6 · High ·
     /// Fast"). A tap opens the model picker (ModelPicker, the same as a task's, with the options bar).
     private var modelField: some View {
+        let words = modelWords
+        let provider = model.flatMap { p in ProviderUsage.agent(of: p.provider, in: providers) }
+        return Button { pickingModel = true } label: {
+            optionRow(tr("Model"), "cpu") {
+                if model?.provider == "auto" { Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.secondary) }
+                else if let provider {
+                    ProviderLogo(key: ModelRows.logoKey(.init(id: provider.id, name: provider.name, kind: provider.kind, ready: provider.ready, agent: provider.agent)), size: 16)
+                }
+                Text(words.detail.isEmpty ? words.name : "\(words.name) · \(words.detail)").foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel([tr("Model"), words.name, words.detail].filter { !$0.isEmpty }.joined(separator: ", "))
+    }
+
+    private var modelWords: (name: String, detail: String) {
         let pick = model
         let m = pick.flatMap { p in models.first { $0.provider == p.provider && $0.id == p.model } }
         let name = pick == nil ? tr("Default") : pick?.provider == "auto" ? tr("Automatic") : (m?.label.flatMap { $0.isEmpty ? nil : $0 } ?? pick?.model ?? "")
         let detail = pick.map { ModelOptions.detail(ModelPicker.options(models, $0), traits).split(separator: " · ").map { tr(String($0)) }.joined(separator: " · ") } ?? ""
-        let provider = pick.flatMap { p in ProviderUsage.agent(of: p.provider, in: providers) }
-        return Button { pickingModel = true } label: {
-            HStack(spacing: 8) {
-                Text(tr("Model")).foregroundStyle(Palette.ink)
-                Spacer(minLength: 8)
-                if pick?.provider == "auto" { Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.secondary) }
-                else if let provider {
-                    ProviderLogo(key: ModelRows.logoKey(.init(id: provider.id, name: provider.name, kind: provider.kind, ready: provider.ready, agent: provider.agent)), size: 16)
-                }
-                Text(detail.isEmpty ? name : "\(name) · \(detail)").foregroundStyle(.secondary).lineLimit(1)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.inkFaint)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel([tr("Model"), name, detail].filter { !$0.isEmpty }.joined(separator: ", "))
+        return (name, detail)
     }
 
     /// What another app shared: its text goes into the box (after what is there), its files are attached and uploaded.
