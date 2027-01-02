@@ -403,7 +403,7 @@ private fun LazyListScope.smsSection(vm: VaultModel, requests: List<SmsRequest>,
     if (open.isNotEmpty()) {
         item { Head(tr(dev.taskdesk.mobile.SettingsTree.Passwords.ASKS_SMS)) }
         open.forEach { r -> item(key = "sms-" + r.id) { SmsRow(vm, r, busy) } }
-        item { Foot(tr("The code goes to Dreamshift only for this request, once, and is typed into the agent's tab; the agent never sees it.")) }
+        item { Foot(tr("The code goes to Dreamshift only for this request, once, and is typed into the agent's tab instead of being handed to the agent.")) }
     }
     val past = requests.filter { it.state != "pending" }.take(5)
     if (past.isNotEmpty() || open.isNotEmpty()) {
@@ -572,8 +572,8 @@ private fun LoginsSetup(vm: VaultModel, page: LoginsPage, busy: String?) {
             TextButton(onClick = { other = "keepassxc" }, enabled = busy == null) { logo("keepassxc"); Text("KeePassXC") } // i18n-ignore: a name
         }
         if (page.paired == true) Text(tr("Your computer connects 1Password vaults (its Settings › Passwords and keys). Bitwarden and KeePassXC connect here too: a vault that fills at once."), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
-        HelpText(if (page.paired == true) tr("Agents in the server browser get logins from your password manager (1Password, Bitwarden or KeePassXC) without seeing them. Protected vaults open only with your approval: here with your fingerprint or face, or on your computer; one approval covers that chat and site for {n} hours. Your computer sets the vaults up and gives this phone its own access to them, so it works on its own while the computer is offline.", "n" to page.minutes / 60)
-            else tr("Agents in the server browser get logins from your password manager (1Password, Bitwarden or KeePassXC) without seeing them. Protected vaults open only with your approval: here with your fingerprint or face; one approval covers that chat and site for {n} hours. Without a computer, add the vaults here with a 1Password service-account token.", "n" to page.minutes / 60))
+        HelpText(if (page.paired == true) tr("Agents in the server browser get logins from your password manager (1Password, Bitwarden or KeePassXC): Dreamshift types them into the page instead of handing them to the agent. Protected vaults open only with your approval: here with your fingerprint or face, or on your computer; one approval covers that chat and site for {n} hours. Your computer sets the vaults up and gives this phone its own access to them, so it works on its own while the computer is offline.", "n" to page.minutes / 60)
+            else tr("Agents in the server browser get logins from your password manager (1Password, Bitwarden or KeePassXC): Dreamshift types them into the page instead of handing them to the agent. Protected vaults open only with your approval: here with your fingerprint or face; one approval covers that chat and site for {n} hours. Without a computer, add the vaults here with a 1Password service-account token.", "n" to page.minutes / 60))
     }
     if (adding) AddVaultDialog(vm, onDone = { adding = false })
     other?.let { m -> OtherManagerDialog(vm, m, onDone = { other = null }) }

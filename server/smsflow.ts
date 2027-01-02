@@ -1,5 +1,5 @@
-// What `sms_code` does (tools.ts), with the browser as a parameter so the tests run it with fakes. The agent never sees
-// the code: the text back says only what was filled.
+// What `sms_code` does (tools.ts), with the browser as a parameter so the tests run it with fakes. The code stays
+// out of the agent's context: the text back says only what was filled.
 import type { FillRequest, FillResult } from './loginfill.ts';
 import type { TaskTab } from './browser.ts';
 import { hostMatch, siteOf } from './sitelogins.ts';

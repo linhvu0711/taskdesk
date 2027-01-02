@@ -128,7 +128,7 @@
   "Open connectors": "Ouvrir les connecteurs",
   "Chrome for agents": "Chrome pour les agents",
   "Agents check their work in your real Chrome, with your tabs and sign-ins.": "Les agents vérifient leur travail dans votre vrai Chrome, avec vos onglets et vos connexions.",
-  "Agents sign in and pay with logins and cards from Dreamshift's own vaults or your password manager (1Password, Bitwarden or KeePassXC), without ever seeing them. You decide which ones need your OK each time.": "Les agents se connectent et paient avec les identifiants et cartes des coffres propres à Dreamshift ou de votre gestionnaire de mots de passe (1Password, Bitwarden ou KeePassXC), sans jamais les voir. Vous décidez lesquels nécessitent votre accord à chaque fois.",
+  "Agents sign in and pay with logins and cards from Dreamshift's own vaults or your password manager (1Password, Bitwarden or KeePassXC): Dreamshift types them into the page instead of handing them to the agent. You decide which ones need your OK each time.": "Les agents se connectent et paient avec les identifiants et cartes des coffres propres à Dreamshift ou de votre gestionnaire de mots de passe (1Password, Bitwarden ou KeePassXC): Dreamshift les saisit dans la page au lieu de les donner à l'agent. Vous décidez lesquels nécessitent votre accord à chaque fois.",
   "Open passwords": "Ouvrir les mots de passe",
   "Mail and calendar": "E-mail et calendrier",
   "Computer use (Cua Driver)": "Utilisation de l’ordinateur (Cua Driver)",

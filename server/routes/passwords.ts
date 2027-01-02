@@ -263,7 +263,7 @@ export function register(router: Router) {
         return json(res, 403, {
           error:
             kind === 'card'
-              ? "Agents never see a card's number or code. Pay with card_fill: it types the card into the payment form after the person's approval (card_list lists the cards)."
+              ? "A card's number and code are not handed to agents. Pay with card_fill: it types the card into the payment form after the person's approval (card_list lists the cards)."
               : 'Only the person sees a secret, in Settings › Passwords and keys. Agents sign in with login_fill and login_otp, pay with card_fill (card_list lists the cards), and save and change logins with login_change.',
         });
       }

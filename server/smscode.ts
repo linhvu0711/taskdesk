@@ -4,7 +4,7 @@
 // code suggestion above the keyboard in the request's code field. Either way the code reaches the server only when an
 // agent asked for one and the person approved that request with Face ID on the phone (`/api/vault/sms/<id>/approve`,
 // only on the phone's listener, mobile.ts). The server keeps the code in memory only, types it once into the task's
-// tab (loginfill.ts) and drops it; the agent never sees it. A request (task, site, reason; never a code) stays open
+// tab (loginfill.ts) and drops it; it never goes into the agent's context. A request (task, site, reason; never a code) stays open
 // until the person approves or denies it, also across a restart (sms-requests.json, 0600), or until its task is
 // archived, deleted or handed over; an approved code that a restart forgot is over.
 import fs from 'node:fs';
