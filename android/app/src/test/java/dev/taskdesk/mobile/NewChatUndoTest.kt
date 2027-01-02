@@ -32,7 +32,7 @@ class NewChatUndoTest {
         for (c in cases) {
             val chat = c["chat"]!!.jsonArray.mapIndexed { i, e ->
                 val o = e.jsonObject
-                ChatEvent(id = "e$i", kind = o["kind"]!!.jsonPrimitive.content, hidden = o["hidden"]?.jsonPrimitive?.contentOrNull, labelKey = o["labelKey"]?.jsonPrimitive?.contentOrNull)
+                ChatEvent(id = "e$i", kind = o["kind"]!!.jsonPrimitive.content, name = o["name"]?.jsonPrimitive?.contentOrNull, hidden = o["hidden"]?.jsonPrimitive?.contentOrNull, labelKey = o["labelKey"]?.jsonPrimitive?.contentOrNull)
             }
             assertEquals(c["name"]!!.jsonPrimitive.content, c["wentOn"]!!.jsonPrimitive.boolean, NewChatUndo.wentOn(chat))
         }

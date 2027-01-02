@@ -15,7 +15,7 @@ object NewChatUndo {
     const val FORKED_FROM = "Forked from “{title}” before “{text}”." // i18n-ignore: a key the server sets, not text
     private val WORK = setOf("assistant", "fold", "ask", "done", "stack")
 
-    /** Whether the chat already has an answer, a card, a fold or a second message, so deleting it would lose work.
+    /** Whether the chat already has an answer, a step (not a thought), a card, a fold or a second message, so deleting it would lose work.
      *  In a fork only what comes after its last "Forked from" line counts: any message sent there is new work. */
     fun wentOn(chat: List<ChatEvent>): Boolean {
         val fork = chat.indexOfLast { it.hidden == null && it.kind == "status" && it.labelKey == FORKED_FROM }
@@ -23,7 +23,7 @@ object NewChatUndo {
         var users = 0
         for (e in chat.drop(fork + 1)) {
             if (e.hidden != null) continue
-            if (e.kind in WORK) return true
+            if (e.kind in WORK || (e.kind == "tool" && e.name != "Thinking")) return true
             if (e.kind == "user" && ++users > maxUsers) return true
         }
         return false

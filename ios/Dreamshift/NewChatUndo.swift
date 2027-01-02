@@ -15,22 +15,23 @@ enum NewChatUndo {
         var kind: String
         var hidden = false
         var labelKey: String?
+        var name: String?
     }
 
-    /// Whether the chat already has an answer, a card, a fold or a second message, so deleting it would lose work.
+    /// Whether the chat already has an answer, a step (not a thought), a card, a fold or a second message, so deleting it would lose work.
     /// In a fork only what comes after its last "Forked from" line counts: any message sent there is new work.
     static func wentOn(_ chat: [Line]) -> Bool {
         let fork = chat.lastIndex { !$0.hidden && $0.kind == "status" && $0.labelKey == forkedFrom }
         let maxUsers = fork == nil ? 1 : 0
         var users = 0
         for e in chat[(fork.map { $0 + 1 } ?? 0)...] where !e.hidden {
-            if work.contains(e.kind) { return true }
+            if work.contains(e.kind) || (e.kind == "tool" && e.name != "Thinking") { return true }
             if e.kind == "user" { users += 1; if users > maxUsers { return true } }
         }
         return false
     }
 
     static func wentOn(_ chat: [ChatEvent]) -> Bool {
-        wentOn(chat.map { Line(kind: $0.kind, labelKey: $0.labelKey) })
+        wentOn(chat.map { Line(kind: $0.kind, labelKey: $0.labelKey, name: $0.name) })
     }
 }

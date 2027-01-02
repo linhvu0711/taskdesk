@@ -722,7 +722,7 @@ object Demo {
             "traits" -> t["traits"] = (b["traits"] as? Map<*, *>)?.takeIf { it.isNotEmpty() }
             "undo-create" -> {
                 val events = list.map {
-                    ChatEvent(id = it["id"].toString(), kind = it["kind"].toString(), hidden = it["hidden"] as? String, labelKey = it["labelKey"] as? String)
+                    ChatEvent(id = it["id"].toString(), kind = it["kind"].toString(), name = it["name"] as? String, hidden = it["hidden"] as? String, labelKey = it["labelKey"] as? String)
                 }
                 if (NewChatUndo.wentOn(events)) throw dev.taskdesk.mobile.api.ApiException(409, tr("The chat has work in it now. Delete it from its menu."))
                 s.tasks.remove(t)
