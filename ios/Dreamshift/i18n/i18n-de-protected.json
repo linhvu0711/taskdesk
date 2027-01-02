@@ -161,8 +161,6 @@
   "SMS code for {site}?": "SMS-Code für {site}?",
   "This account is not set up on this phone.": "Dieses Konto ist auf diesem Handy nicht eingerichtet.",
   "This request needs a newer Dreamshift app. Update the app and try again.": "Für diese Anfrage brauchst du eine neuere Dreamshift-App. Aktualisiere die App und versuch es nochmal.",
-  "Read and write access to {name} for {n} min": "Lese- und Schreibzugriff auf {name} für {n} Min.",
-  "Read access to {name} for {n} min": "Lesezugriff auf {name} für {n} Min.",
   "The provider gave no access token.": "Der Anbieter hat kein Zugriffstoken gegeben.",
   "Approved until {time}.": "Freigegeben bis {time}.",
   "Pay on {sites} with {card}": "Auf {sites} mit {card} bezahlen",
@@ -728,5 +726,9 @@
   "Fill {name} on {site}": "{name} auf {site} ausfüllen",
   "Fill the code of {name} on {site}": "Code von {name} auf {site} ausfüllen",
   "Fill the code of “{name}” on {site}?": "Code von „{name}“ auf {site} ausfüllen?",
-  "This login is not saved for this site. Go on only if you trust the site.": "Dieser Login ist nicht für diese Website gespeichert. Mach nur weiter, wenn du der Website vertraust."
+  "This login is not saved for this site. Go on only if you trust the site.": "Dieser Login ist nicht für diese Website gespeichert. Mach nur weiter, wenn du der Website vertraust.",
+  "Allows all reads and writes of this chat to {account} for up to {n} min": "Erlaubt bis zu {n} Min. alle Lese- und Schreibzugriffe dieses Chats auf {account}",
+  "Allows all reads and writes of this chat to a removed connector for up to {n} min": "Erlaubt bis zu {n} Min. alle Lese- und Schreibzugriffe dieses Chats auf einen entfernten Konnektor",
+  "Allows all reads of this chat from {account} for up to {n} min": "Erlaubt bis zu {n} Min. alle Lesezugriffe dieses Chats auf {account}",
+  "Allows all reads of this chat from a removed connector for up to {n} min": "Erlaubt bis zu {n} Min. alle Lesezugriffe dieses Chats auf einen entfernten Konnektor"
 }

@@ -394,7 +394,9 @@ struct ApprovalFace {
         switch a {
         case .connector(let g, let page):
             let write = g.mode == "write"
+            // What the yes allows first; the asking call (the reason) below it is one example of it.
             return ApprovalFace(symbol: "lock.shield.fill", kind: tr("Protected account"), headline: page.name(g.account),
+                                lines: [GrantScope.text(mode: g.mode, account: page.grantAccount(g.account), minutes: g.minutes)],
                                 rows: [(tr("Access"), write ? tr("Read and write") : tr("Read only")), (tr("Chat"), g.taskTitle), (tr("Lasts"), "\(g.minutes) min")],
                                 reason: g.reason, warning: write ? tr("The agent can also send, change and delete.") : nil, danger: write)
         case .mac(let g):
@@ -443,6 +445,8 @@ struct ApprovalFace {
                                  lines: g.items.map { ApprovalFace.itemLine($0.id == nil ? tr("Any login for {host}", ["host": $0.host]) : ApprovalFace.repeatsSite($0.title, hosts: g.sites + [$0.host]) ? nil : $0.title, vault: g.vaultNames?[$0.vault] ?? $0.vault, manager: page.manager(of: $0.vault)) },
                                  rows: [(tr("Chat"), g.taskTitle), (tr("Lasts"), card ? paymentScope(g.submit == true) : "\(g.minutes / 60) h")], reason: g.reason, danger: card)
             }
+            // A sealed connector's key request: what the yes allows first (GrantScope), as on a connector request.
+            if let sc = g.scopeText { f.lines.insert(sc, at: 0) }
             if ApproveActions.loginCannotShow(g) { f.cannot = tr("This change cannot be shown as it would be signed. Update Dreamshift on the server, then look again.") }
             return f
         }

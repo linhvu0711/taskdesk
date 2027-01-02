@@ -25,8 +25,7 @@ enum ApproveActions {
     static func connector(api: API, _ g: VaultGrant, _ page: VaultPage, authed: @MainActor () -> Void = {}) async -> Note? {
         // A connector whose key or sign-in stays on the server: Face ID, then the approval alone (nothing to mint).
         if let acc = page.accounts.first(where: { $0.id == g.account }), acc.isServerConnector {
-            let name = acc.connector ?? g.account
-            let reason = (g.mode == "write" ? tr("Read and write access to {name} for {n} min", ["name": name, "n": g.minutes]) : tr("Read access to {name} for {n} min", ["name": name, "n": g.minutes])) + ": \(g.reason)"
+            let reason = GrantScope.text(mode: g.mode, account: GrantScope.account(acc), minutes: g.minutes) + ": \(g.reason)"
             do {
                 try await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
             } catch { return nil }
@@ -44,7 +43,7 @@ enum ApproveActions {
         }
         do {
             let write = g.mode == "write"
-            let refresh = try await VaultKeychain.read(acc, reason: (write ? tr("Read and write access to {name} for {n} min", ["name": acc.connector ?? acc.email, "n": g.minutes]) : tr("Read access to {name} for {n} min", ["name": acc.connector ?? acc.email, "n": g.minutes])) + ": \(g.reason)")
+            let refresh = try await VaultKeychain.read(acc, reason: GrantScope.text(mode: g.mode, account: GrantScope.account(acc), minutes: g.minutes) + ": \(g.reason)")
             authed()
             // A read approval asks for this app's own read scopes, never the server's, and refuses a token with more.
             let scope = try write ? (p.access?["write"] ?? p.accessScope["read"] ?? "") : VaultOAuth.readScopes(p.id).joined(separator: " ")
@@ -77,9 +76,9 @@ enum ApproveActions {
         }
         if let m = g.mint {
             if m.reveal == true { return tr("Hand {name} back to the server?", ["name": m.name]) + " " + tr("Its sign-in goes back to the server, readable by it.") }
-            return tr("Use {sites}?", ["sites": g.sites.joined(separator: ", ")]) + " \(g.reason)"
+            return tr("Use {sites}?", ["sites": g.sites.joined(separator: ", ")]) + (g.scopeText.map { " \($0)." } ?? "") + " \(g.reason)"
         }
-        if g.kind == "secret" { return tr("Use {sites}?", ["sites": g.sites.joined(separator: ", ")]) + " \(g.reason)" }
+        if g.kind == "secret" { return tr("Use {sites}?", ["sites": g.sites.joined(separator: ", ")]) + (g.scopeText.map { " \($0)." } ?? "") + " \(g.reason)" }
         return g.kind == "card" ? tr("Pay on {sites} with {card}", ["sites": g.sites.joined(separator: ", ") + (g.amount.map { " (\($0))" } ?? ""), "card": g.items.first?.title ?? tr("a card")]) + ": \(g.reason)" : tr("Login for {sites}", ["sites": g.sites.joined(separator: ", ")]) + " (" + tr("opens {vaults}", ["vaults": g.opens.joined(separator: ", ")]) + "): \(g.reason)"
     }
 

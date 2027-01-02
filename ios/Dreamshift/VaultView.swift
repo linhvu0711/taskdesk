@@ -211,6 +211,8 @@ struct ConnectorGrantSections<Middle: View>: View {
                 Spacer()
                 Text(g.mode == "write" ? tr("READ AND WRITE") : tr("read only")).font(.caption2.weight(.bold)).foregroundStyle(g.mode == "write" ? Color.red : Color.secondary)
             }
+            // What the yes allows; the asking call below it is one example of it.
+            Text(GrantScope.text(mode: g.mode, account: page.grantAccount(g.account), minutes: g.minutes)).font(.subheadline)
             Text(g.reason).font(.body)
             Text("\(g.taskTitle) · \(g.minutes) min").font(.caption).foregroundStyle(.secondary) // i18n-ignore
             HStack {
@@ -396,7 +398,9 @@ struct VaultPage: Codable {
     var mac: VaultMac?
     /// SMS code requests (SMSCodes.swift); nil from a Dreamshift before them.
     var sms: [SMSRequest]?
-    func name(_ account: String) -> String { accounts.first { $0.id == account }.map { $0.connector ?? $0.email } ?? tr("Removed connector") }
+    func name(_ account: String) -> String { grantAccount(account) ?? tr("Removed connector") }
+    /// The account as every request names it (GrantScope); nil: it is gone.
+    func grantAccount(_ account: String) -> String? { GrantScope.account(accounts.first { $0.id == account }) }
 }
 
 

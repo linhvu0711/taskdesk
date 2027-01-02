@@ -155,6 +155,9 @@ export type LoginGrant = {
   /** A card request (cardfill.ts): always on request, one fill, then over. A change (itemlogins.ts): one change of
    *  an item, run on the Mac after the approval. */
   kind?: 'card' | 'change' | 'secret';
+  /** A sealed connector's key request (connseal.ts `link`): the task grant it opens, so every app says what a yes
+   *  allows (web/grantscope.ts): its mode and the account as `grantAccount` names it; `minutes` is the grant's. */
+  scope?: { mode: 'read' | 'write'; account: string | null };
   change?: ItemChange;
   /** The change for the person: old → new, no secrets. */
   lines?: string[];
@@ -1044,7 +1047,7 @@ export const keySite = (name: string) => `${name} (key)`;
 
 /** Asks for a key of an "Asks you" vault for one task (`taskdesk secret get` in that task): the same approval as a
  *  login (Face ID / Touch ID opens the vault's release copy), bundled with the task's open request for the same key. */
-export function requestSecret(input: { person: string; taskId: string; taskTitle: string; reason: string; item?: { vault: string; id: string; name: string }; more?: { vault: string; id: string; name: string }[]; mint?: LoginGrant['mint']; site?: string; minutes?: number; /** the person's own "Try again": no limit on the agent's requests stops it */ again?: boolean }, now = Date.now()): LoginGrant {
+export function requestSecret(input: { person: string; taskId: string; taskTitle: string; reason: string; item?: { vault: string; id: string; name: string }; more?: { vault: string; id: string; name: string }[]; mint?: LoginGrant['mint']; site?: string; minutes?: number; scope?: LoginGrant['scope']; /** the person's own "Try again": no limit on the agent's requests stops it */ again?: boolean }, now = Date.now()): LoginGrant {
   sweep(now);
   const all = [...(input.item ? [input.item] : []), ...(input.more ?? [])];
   if (!all.length && !input.mint) throw new Error('Nothing to approve.');
@@ -1073,6 +1076,7 @@ export function requestSecret(input: { person: string; taskId: string; taskTitle
     rev: 1,
     fills: [],
     kind: 'secret',
+    ...(input.scope ? { scope: { ...input.scope } } : {}),
     ...(input.mint ? { mint: { ...input.mint } } : {}),
   };
   load().grants.push(g);
@@ -2046,7 +2050,7 @@ export function retryLogin(person: string, grantId: string, now = Date.now()): L
 
 /** What the Mac needs to ask (loginsonmac.ts): the request as the phone shows it, with the Mac's sealed copies.
  *  null when the Mac cannot open every vault of the request (then only the iPhone can approve it). */
-export function macAskOf(g: LoginGrant, publicKey?: string): { id: string; rev: number; person: string; taskTitle: string; reason: string; sites: string[]; items: { title: string; host: string; vault: string }[]; minutes: number; sealed: Record<string, Sealed>; vaultNames: Record<string, string>; managers: Record<string, string>; kind?: 'card' | 'secret'; amount?: string; submit?: boolean; mint?: Record<string, unknown> } | null {
+export function macAskOf(g: LoginGrant, publicKey?: string): { id: string; rev: number; person: string; taskTitle: string; reason: string; sites: string[]; items: { title: string; host: string; vault: string }[]; minutes: number; sealed: Record<string, Sealed>; vaultNames: Record<string, string>; managers: Record<string, string>; kind?: 'card' | 'secret'; amount?: string; submit?: boolean; mint?: Record<string, unknown>; scope?: LoginGrant['scope'] } | null {
   const c = load().people[g.person];
   // A change opens no token: the Mac shows it in its own dialog (itemsonmac.ts items-ask), never as a login release.
   const m = publicKey ? computerByKey(g.person, publicKey) : macKeyOf(g.person);
@@ -2061,7 +2065,7 @@ export function macAskOf(g: LoginGrant, publicKey?: string): { id: string; rev: 
   const mint = g.mint ? mintAskOf(g, m.publicKey) : null;
   if (g.mint && !mint) return null;
   const name = (slug: string) => c.vaults.find((x) => x.slug === slug)?.name ?? slug;
-  return { id: g.id, rev: g.rev, person: g.person, taskTitle: g.taskTitle, reason: g.reason, sites: [...g.sites], items: g.items.map((i) => ({ title: i.id || g.kind === 'secret' ? i.title : `Any login for ${i.host}`, host: i.host, vault: name(i.vault) })), minutes: g.minutes, sealed, vaultNames: Object.fromEntries(Object.keys(sealed).map((s) => [s, name(s)])), managers: Object.fromEntries(Object.keys(sealed).map((s) => [s, c.vaults.find((x) => x.slug === s)?.manager ?? 'onepassword'])), ...(g.kind === 'card' ? { kind: 'card' as const, submit: g.submit === true, ...(g.amount ? { amount: g.amount } : {}) } : {}), ...(mint ? { kind: 'secret' as const, mint } : {}) };
+  return { id: g.id, rev: g.rev, person: g.person, taskTitle: g.taskTitle, reason: g.reason, sites: [...g.sites], items: g.items.map((i) => ({ title: i.id || g.kind === 'secret' ? i.title : `Any login for ${i.host}`, host: i.host, vault: name(i.vault) })), minutes: g.minutes, sealed, vaultNames: Object.fromEntries(Object.keys(sealed).map((s) => [s, name(s)])), managers: Object.fromEntries(Object.keys(sealed).map((s) => [s, c.vaults.find((x) => x.slug === s)?.manager ?? 'onepassword'])), ...(g.kind === 'card' ? { kind: 'card' as const, submit: g.submit === true, ...(g.amount ? { amount: g.amount } : {}) } : {}), ...(mint ? { kind: 'secret' as const, mint } : {}), ...(g.kind === 'secret' && g.scope ? { kind: 'secret' as const, scope: { ...g.scope } } : {}) };
 }
 
 function wake(id: string) {

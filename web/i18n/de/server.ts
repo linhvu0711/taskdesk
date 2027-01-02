@@ -516,11 +516,17 @@ export const DE_SERVER: Record<string, string> = {
   'Pay on {sites}?': 'Auf {sites} bezahlen?',
   'Login for {sites}?': 'Login für {sites}?',
   'Use {sites}?': '{sites} nutzen?',
-  // The push of a waiting decision stack (server/push.ts) and the end of a connector request's body (server/tools.ts)
+  // The push of a waiting decision stack (server/push.ts) and a connector request's body: what a yes allows, then the chat and the call (server/tools.ts, web/grantscope.ts)
   '1 decision waits: {title}': '1 Entscheidung wartet: {title}',
   '{n} decisions wait: {title}': '{n} Entscheidungen warten: {title}',
-  '{text} · read only, {n} min': '{text} · nur lesen, {n} Min.',
-  '{text} · read and write, {n} min': '{text} · lesen und schreiben, {n} Min.',
+  'Allows all reads and writes of this chat to {account} for up to {n} min · {text}': 'Erlaubt bis zu {n} Min. alle Lese- und Schreibzugriffe dieses Chats auf {account} · {text}',
+  'Allows all reads and writes of this chat to {account} for up to {n} min': 'Erlaubt bis zu {n} Min. alle Lese- und Schreibzugriffe dieses Chats auf {account}',
+  'Allows all reads and writes of this chat to a removed connector for up to {n} min · {text}': 'Erlaubt bis zu {n} Min. alle Lese- und Schreibzugriffe dieses Chats auf einen entfernten Konnektor · {text}',
+  'Allows all reads and writes of this chat to a removed connector for up to {n} min': 'Erlaubt bis zu {n} Min. alle Lese- und Schreibzugriffe dieses Chats auf einen entfernten Konnektor',
+  'Allows all reads of this chat from {account} for up to {n} min · {text}': 'Erlaubt bis zu {n} Min. alle Lesezugriffe dieses Chats auf {account} · {text}',
+  'Allows all reads of this chat from {account} for up to {n} min': 'Erlaubt bis zu {n} Min. alle Lesezugriffe dieses Chats auf {account}',
+  'Allows all reads of this chat from a removed connector for up to {n} min · {text}': 'Erlaubt bis zu {n} Min. alle Lesezugriffe dieses Chats auf einen entfernten Konnektor · {text}',
+  'Allows all reads of this chat from a removed connector for up to {n} min': 'Erlaubt bis zu {n} Min. alle Lesezugriffe dieses Chats auf einen entfernten Konnektor',
   'SMS code for {site}?': 'SMS-Code für {site}?',
   // The same approval again on the iPhone (routes/sitelogins.ts, ask-phone)
   'Connector access?': 'Zugriff auf Connector?',

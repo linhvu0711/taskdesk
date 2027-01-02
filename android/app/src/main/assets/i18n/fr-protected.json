@@ -501,7 +501,6 @@
   "This request needs a newer Dreamshift app. Update the app and try again.": "Cette demande nécessite une version plus récente de l’app Dreamshift. Mettez l’app à jour et réessayez.",
   "Read and write access to {name}": "Accès en lecture et écriture à {name}",
   "Read access to {name}": "Accès en lecture à {name}",
-  "{n} min for {task}: {reason}": "{n} min pour {task} : {reason}",
   "The sign-in is not on this phone. Remove the account and add it again.": "La connexion n’est pas sur ce téléphone. Supprimez le compte et ajoutez-le à nouveau.",
   "The provider gave no access token.": "Le fournisseur n’a fourni aucun jeton d’accès.",
   "Approved until {time}.": "Approuvé jusqu’à {time}.",
@@ -1069,5 +1068,9 @@
   "One-time codes for {site}": "Codes à usage unique pour {site}",
   "Suggestions for {site}": "Suggestions pour {site}",
   "Tap to fill the code.": "Touchez pour remplir le code.",
-  "One-time codes": "Codes à usage unique"
+  "One-time codes": "Codes à usage unique",
+  "Allows all reads and writes of this chat to {account} for up to {n} min": "Autorise jusqu’à {n} min toutes les lectures et écritures de cette discussion dans {account}",
+  "Allows all reads and writes of this chat to a removed connector for up to {n} min": "Autorise jusqu’à {n} min toutes les lectures et écritures de cette discussion dans un connecteur supprimé",
+  "Allows all reads of this chat from {account} for up to {n} min": "Autorise jusqu’à {n} min toutes les lectures de cette discussion dans {account}",
+  "Allows all reads of this chat from a removed connector for up to {n} min": "Autorise jusqu’à {n} min toutes les lectures de cette discussion dans un connecteur supprimé"
 }

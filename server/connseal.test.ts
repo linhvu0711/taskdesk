@@ -243,6 +243,11 @@ test('approve on the phone: it refreshes the sign-in itself, the server and the 
   assert.equal(lg.kind, 'secret');
   assert.deepEqual(lg.sites, ['gmail (read only)']);
   assert.equal(lg.mint?.id, cs.credItem('ann', 'gmail')!.item.id);
+  // Every app says what a yes allows (web/grantscope.ts): the web card, the phones' grant and the computer's ask.
+  assert.deepEqual(lg.scope, { mode: 'read', account: 'gmail' });
+  const req = _openRequests('ann').find((r) => r.id === lg.id)! as { kind?: string };
+  assert.deepEqual({ kind: req.kind, mode: (req as { mode?: string }).mode, account: (req as { account?: string }).account, minutes: (req as { minutes?: number }).minutes }, { kind: 'secret', mode: 'read', account: 'gmail', minutes: g.minutes });
+  assert.deepEqual((sl.phoneView('ann').grants.find((x) => x.id === lg.id) as { scope?: unknown }).scope, { mode: 'read', account: 'gmail' });
   assert.equal(lg.mint?.moveTo, undefined);
   // The card offers Touch ID only on a computer that mints (its hello names logins-mint); a helper from before would
   // only answer the click with "use the phone" (routes/sitelogins.ts openRequests, loginsonmac.ts macCanAsk).
@@ -855,6 +860,7 @@ test('unsealable "Asks you" connector (e.g. github) approves on the computer (To
   const ask = sl.macAskOf(lg)!;
   assert.ok(ask, 'computer can open the vault release copy');
   assert.equal(ask.items[0].title, 'github (read only)');
+  assert.deepEqual(ask.scope, { mode: 'read', account: 'github' }, 'the computer\'s dialog says what a yes allows');
 
   // Wrong token is rejected even though no secret item value is read.
   const failed = await sl.approveLogin('ann', lg.id, { [lg.vaults[0]]: 'not-the-real-vault-token-at-all' }, lg.rev);

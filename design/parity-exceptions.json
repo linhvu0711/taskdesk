@@ -80,7 +80,7 @@
       "Use {sites}?"
     ],
     "decision": "Main interface review 2026-12-16, exc-phone-keys / approval.connector",
-    "review": "2027-01-02 (shorter approval dialogs): the computer's dialog for a sealed sign-in shows the connector, the chat, the time and the vault in one line on Mac, Windows and Linux alike; unlinked grants and which devices approve sealed credentials are unchanged."
+    "review": "2027-01-02 (grant scope line): every request, a sealed connector's key request too, says what a yes allows (reads and writes, or reads, of the chat to the account for up to its minutes) on web, desktop, iPhone and Android by one shared rule; unlinked grants are still approved only on the phone, sealed credentials through the shared key flow."
   },
   "interface.approval.sms": {
     "on": [
@@ -111,7 +111,7 @@
       "Pending.Mac"
     ],
     "decision": "Main interface review 2026-12-16, exc-phone-keys / approval.mac",
-    "review": "2027-01-02 (Touch ID dialog named Dreamshift): the computer's own unlock dialog got its name, icon and a shorter text; which devices offer, sign or approve a guard grant is unchanged."
+    "review": "2027-01-02 (password AutoFill): MacGuard.swift reaches the Secure Enclave through DeviceKey.swift, whose software key exists only in Debug simulator builds started with -simEnclave 1 (the live AutoFill test in CI); which devices offer, sign or approve a guard grant is unchanged."
   },
   "interface.approval.ask-phone": {
     "on": [

@@ -34,6 +34,7 @@ import { accountLabel, allAccountsOf, deny as denyVault, getGrant as getVaultGra
 import { denyMacGrant, getMacGrant, macGrantCanAsk, macGrantsOf, macScopeText, onMacGrantChange, reaskMacGrant } from '../macguard.ts';
 import { denySms, getSms, onSmsChange, smsView } from '../smscode.ts';
 import { approvalBody, notifyVault } from '../push.ts';
+import { grantAccount, grantPushBody } from '../../web/grantscope.ts';
 import { broadcast } from '../store.ts';
 
 /** The person's open requests, for the app's card (no sealed box, no token). `onMac`: the Mac's Touch ID dialog can
@@ -41,7 +42,7 @@ import { broadcast } from '../store.ts';
 const openRequests = (p: string) =>
   loginGrantsOf(p)
     .filter((g) => g.state === 'pending')
-    .map((g) => ({ id: g.id, taskId: g.taskId, taskTitle: g.taskTitle, reason: g.reason, sites: g.sites, items: g.kind === 'change' ? (g.lines ?? []).slice(0, 4) : g.items.map((i) => (i.id || g.kind === 'secret' ? i.title : `Any login for ${i.host}`)), createdAt: g.createdAt, onMac: macCanAnswer(g) || (g.kind !== 'change' && macCanAsk(g)), ...(macNoteOf(g.id) ? { macError: macNoteOf(g.id) } : {}), ...(g.kind === 'card' ? { kind: 'card', ...(g.amount ? { amount: g.amount } : {}) } : g.kind === 'change' ? { kind: 'change' } : {}) }));
+    .map((g) => ({ id: g.id, taskId: g.taskId, taskTitle: g.taskTitle, reason: g.reason, sites: g.sites, items: g.kind === 'change' ? (g.lines ?? []).slice(0, 4) : g.items.map((i) => (i.id || g.kind === 'secret' ? i.title : `Any login for ${i.host}`)), createdAt: g.createdAt, onMac: macCanAnswer(g) || (g.kind !== 'change' && macCanAsk(g)), ...(macNoteOf(g.id) ? { macError: macNoteOf(g.id) } : {}), ...(g.kind === 'card' ? { kind: 'card', ...(g.amount ? { amount: g.amount } : {}) } : g.kind === 'change' ? { kind: 'change' } : g.kind === 'secret' ? { kind: 'secret', ...(g.scope ? { mode: g.scope.mode, account: g.scope.account, minutes: g.minutes } : {}) } : {}) }));
 /** Open Computer guard requests (macguard.ts), shown on the chat's and global approval card alongside logins. */
 const macGuards = (p: string) =>
   macGrantsOf(p || null)
@@ -96,7 +97,8 @@ const phoneOnly = (p: string) => [
       const a = allAccountsOf(p).find((x) => x.id === g.account);
       // kind connector: a kit connector at "Asks you" (its key or sign-in on the server; the phone only approves).
       const kind = a?.kind === 'connector' ? ('connector' as const) : ('protected' as const);
-      return { id: g.id, kind, taskId: g.taskId, taskTitle: g.taskTitle, reason: g.reason, what: `${a ? accountLabel(a) : 'A connector that asks you'} (${g.mode === 'write' ? 'read and write' : 'read only'})`, createdAt: g.createdAt };
+      // mode, account and minutes: the card says what a yes allows (web/grantscope.ts), the account named by `grantAccount` as every app names it (null: gone).
+      return { id: g.id, kind, taskId: g.taskId, taskTitle: g.taskTitle, reason: g.reason, what: `${a ? accountLabel(a) : 'A connector that asks you'} (${g.mode === 'write' ? 'read and write' : 'read only'})`, mode: g.mode, account: grantAccount(a), minutes: g.minutes, createdAt: g.createdAt };
     }),
   ...smsView(p)
     .filter((r) => r.state === 'pending')
@@ -235,7 +237,10 @@ export function register(router: Router) {
         const it = g ?? v ?? m ?? r;
         if (!it || it.person !== p || it.state !== 'pending') return json(res, 404, { error: 'No such open request.' });
         const title = g ? (g.kind === 'change' ? 'Change in 1Password?' : g.kind === 'card' ? `Pay on ${g.sites.join(', ')}?` : `Login for ${g.sites.join(', ')}?`) : v ? 'Connector access?' : m ? 'Allow on your computer?' : 'SMS code?';
-        const sent = await notifyVault(isMultiplayer() ? p : null, title, approvalBody(it.taskTitle, it.reason), it.id, m ? 'mac' : 'vault');
+        // A connector's says what a yes allows, as its first push did (web/grantscope.ts).
+        const va = v ? allAccountsOf(p).find((x) => x.id === v.account) : undefined;
+        const text = v ? grantPushBody(v.mode, grantAccount(va), v.minutes, v.taskTitle, v.reason) : approvalBody(it.taskTitle, it.reason);
+        const sent = await notifyVault(isMultiplayer() ? p : null, title, text, it.id, m ? 'mac' : 'vault');
         return json(res, 200, { ok: sent > 0, sent });
       }
       if (what === 'retry') {

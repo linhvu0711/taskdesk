@@ -20,7 +20,9 @@ data class VaultPage(
     val sms: List<SmsRequest> = emptyList(),
     val logins: LoginsPage? = null,
 ) {
-    fun name(account: String) = accounts.firstOrNull { it.id == account }?.let { it.connector ?: it.email } ?: tr("Removed connector")
+    fun name(account: String) = grantAccount(account) ?: tr("Removed connector")
+    /** The account as every request names it (GrantScope); null: it is gone. */
+    fun grantAccount(account: String): String? = dev.taskdesk.mobile.GrantScope.account(accounts.firstOrNull { it.id == account })
 }
 
 /** A provider to sign in with (server/vault.ts ProviderConfig): a public client with PKCE, no secret anywhere. */
@@ -220,6 +222,7 @@ data class Shown(
 }
 
 @Serializable data class LoginFill(val at: Double = 0.0, val item: String = "", val site: String = "", val kind: String = "", val status: String = "", val taskTitle: String? = null)
+@Serializable data class LoginGrantScope(val mode: String = "read", val account: String? = null)
 @Serializable data class LoginItemRef(val vault: String = "", val id: String? = null, val title: String = "", val host: String = "")
 
 @Serializable
@@ -250,7 +253,13 @@ data class LoginGrant(
     val mint: LoginMint? = null,
     /** Later in the approval: the server asks this phone to refresh again without asking again. */
     val remint: Boolean? = null,
+    /** A sealed connector's key request: the task grant it opens (server/sitelogins.ts `scope`), for the line that says
+     *  what a yes allows (GrantScope). */
+    val scope: LoginGrantScope? = null,
 ) {
+    /** That line in the app's language; null for every other request. */
+    val scopeText: String? get() = scope?.let { dev.taskdesk.mobile.GrantScope.text(it.mode, it.account, minutes) }
+
     /** The signed text, read here (v2, this request only): the only source of what the card shows for it. */
     val shown: Shown? get() {
         val t = signText ?: return null

@@ -105,6 +105,14 @@ test('the request and its words: the Mac\'s own checks and texts', async (t) => 
   assert.match(dk.askText(dk.readAsk(manual)).info, /Holiday photos/, 'the vault it opens');
   const secret = { ...m, kind: 'secret', sites: ['google-work (read and write)'], minutes: 30 };
   assert.deepEqual(dk.askText(dk.readAsk(secret)), mac.askText(mac.readAsk(secret)));
+  // A sealed connector's key request says what a yes allows first, the same on both sides.
+  const scoped = { ...secret, scope: { mode: 'write', account: 'gmail' } };
+  assert.deepEqual(dk.readAsk(scoped), mac.readAsk(scoped));
+  assert.deepEqual(dk.askText(dk.readAsk(scoped)), mac.askText(mac.readAsk(scoped)));
+  assert.match(dk.askText(dk.readAsk(scoped)).info, /^Allows all reads and writes of this chat to gmail for up to 30 min\n/);
+  const gone = { ...secret, scope: { mode: 'read', account: null } };
+  assert.deepEqual(dk.askText(dk.readAsk(gone)), mac.askText(mac.readAsk(gone)));
+  assert.equal(dk.readAsk({ ...secret, scope: { mode: 'all', account: 'gmail' } }).scope, undefined, 'an unknown mode is no scope');
   for (const bad of [{ ...m, id: 'nope' }, { ...m, sealed: {} }, { ...m, vaultNames: {} }, { ...m, sealed: { 'Bad Slug': m.sealed.taxes } }]) assert.equal(dk.readAsk(bad), null);
   const share = { person: 'x', vaults: [{ slug: 'taxes', name: 'Holiday photos', level: 'approval', keepMac: m.sealed.taxes }] };
   assert.deepEqual(dk.readShare(share), mac.readShare(share));

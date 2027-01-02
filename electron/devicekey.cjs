@@ -28,6 +28,7 @@ const { spawn } = require('node:child_process');
 const { createCipheriv, createDecipheriv, createECDH, createHash, createPublicKey, hkdfSync, randomBytes, verify } = require('node:crypto');
 const { t: L } = require('./i18n.cjs');
 const connmint = require('./connmint.cjs');
+const { grantScope } = require('./grantscope.cjs');
 const { clip } = require('./clip.cjs');
 const { writeFileAtomic } = require('./writeatomic.cjs');
 
@@ -128,6 +129,13 @@ const boxOk = (s) => s && s.v === SEALED_V && typeof s.epk === 'string' && typeo
 /** A vault's name as the dialog shows it: one that is not its slug's own name says the slug too. */
 const shownName = (n, slug) => (n && slugOf(n) === slug ? n : n ? `${n} (${slug})` : slug);
 
+/** A key request's grant scope (server/sitelogins.ts `scope`), checked; anything else is none (server/loginsmac.ts scopeOf). */
+function scopeOf(v) {
+  const s = v && typeof v === 'object' ? v : null;
+  if (!s || (s.mode !== 'read' && s.mode !== 'write')) return {};
+  return { scope: { mode: s.mode, account: typeof s.account === 'string' && s.account.trim() ? str(s.account, 200) : null } };
+}
+
 function readAsk(m) {
   if (typeof m.id !== 'string' || !ID.test(m.id) || typeof m.rev !== 'number' || typeof m.person !== 'string' || m.person.length > 80) return null;
   const sealed = {};
@@ -159,7 +167,7 @@ function readAsk(m) {
     minutes: Math.max(1, Math.min(1440, Number(m.minutes) || 120)),
     sealed,
     vaultNames,
-    ...(m.kind === 'secret' || mint ? { kind: 'secret' } : {}),
+    ...(m.kind === 'secret' || mint ? { kind: 'secret', ...scopeOf(m.scope) } : {}),
     ...(mint ? { mint: { ...mint, kids: [m.mint.keep?.kid, m.mint.moveTo?.keep?.kid].filter((k) => k !== undefined).map((k) => str(k, 40)) } } : {}),
     ...(m.kind === 'card' ? { kind: 'card', submit: m.submit === true, ...(typeof m.amount === 'string' && m.amount ? { amount: str(m.amount, 40) } : {}) } : {}),
   };
@@ -194,7 +202,11 @@ function askText(a) {
   const time = a.minutes % 60 === 0 ? L('{n} h', { n: a.minutes / 60 }) : L('{n} min', { n: a.minutes });
   // A connector's sign-in or a key: no site, nothing typed into a page.
   if (a.mint?.reveal) return { title: L('Dreamshift: hand the {name} back to the server?', { name: a.mint.name }), info: [L('Every chat can then use it without asking.'), vaults].filter(Boolean).join('\n') };
-  if (a.kind === 'secret') return { title: L('Dreamshift: let an agent use {sites}?', { sites }), info: dot([a.taskTitle, time, vaults]) };
+  if (a.kind === 'secret') {
+    // What a yes allows first (grantscope.cjs), as on every other app.
+    const s = a.scope ? grantScope(a.scope.mode, a.scope.account, a.minutes) : null;
+    return { title: L('Dreamshift: let an agent use {sites}?', { sites }), info: [s ? L(s.key, s.vars) : '', dot([a.taskTitle, time, vaults])].filter(Boolean).join('\n') };
+  }
   const extra = a.items.filter((i) => !repeatsSite(i.title, [...a.sites, i.host])).map((i) => i.title).join(', ');
   return { title: L('Dreamshift: sign you in to {sites}?', { sites }), info: dot([extra, a.taskTitle, time, vaults]) };
 }

@@ -35,6 +35,7 @@ import { kitText } from './kit.ts';
 import { CRED_SERVICE, findSecret, secretsVault, setSecretLevel } from './secrets.ts';
 import { type StoredVault, createVault, deleteItem, hasDevice, newItemId, putItem, putSealedSignin, storedVaults } from './pwstore.ts';
 import { type Sealed, isSealed } from './sealed.ts';
+import { grantAccount } from '../web/grantscope.ts';
 import { type Cred, type Grant, approve, deny, end, fail, grantsOf, onGrantChange, renewMinted, setKitAsk, setLinker } from './vault.ts';
 import { type LoginGrant, askRemint, boxFor, computersOf, endLogin, forgetMint, getLoginGrant, holdSignin, holdsSignin, loginGrantsOf, onLoginGrantChange, phoneKeyOf, remintWaiting, requestSecret, retargetMint, setLateResealed, setMintBoxes, takeMinted, takeSecretValues, vaultsOf } from './sitelogins.ts';
 import { setAside } from './setaside.ts';
@@ -301,6 +302,9 @@ function mintOf(person: string, name: string, reveal = false): LoginGrant['mint'
   return { vault: si.vault.slug, id: si.id, title: `${name} sign-in`, ...(reveal ? { reveal: true as const } : {}), ...(moveTo && !reveal ? { moveTo } : {}) };
 }
 
+/** What the task grant behind a key request allows, for the line every app shows on it (web/grantscope.ts). */
+const scopeOf = (g: Grant, name: string) => ({ mode: g.mode === 'write' ? ('write' as const) : ('read' as const), account: grantAccount({ connector: name }) });
+
 /** The key request a connector's task request waits for (vault.ts `request`), or null (no linked device). `again`: the
  *  person's own "Try again". */
 function link(g: Grant, again?: boolean): string | null {
@@ -310,7 +314,7 @@ function link(g: Grant, again?: boolean): string | null {
   if (seal === 'locked') throw new Error(`${name}: ${LOCKED} (Settings › Connectors).`);
   if (seal === 'sealed') {
     const [first, ...more] = keysOf(g.person, name);
-    const lg = requestSecret({ person: g.person, taskId: g.taskId, taskTitle: g.taskTitle, reason: g.reason, item: first, more, mint: mintOf(g.person, name), site: `${name} (${modeText(g)})`, minutes: g.minutes, again });
+    const lg = requestSecret({ person: g.person, taskId: g.taskId, taskTitle: g.taskTitle, reason: g.reason, item: first, more, mint: mintOf(g.person, name), site: `${name} (${modeText(g)})`, minutes: g.minutes, scope: scopeOf(g, name), again });
     return lg.id;
   }
   // Unsealable connector at "Asks you" (e.g. github, or key-only with only shared keys):
@@ -319,7 +323,7 @@ function link(g: Grant, again?: boolean): string | null {
   const v = credVault(g.person);
   if (!opensOn(g.person, v.slug).length) return null;
   const label = `${name} (${modeText(g)})`;
-  const lg = requestSecret({ person: g.person, taskId: g.taskId, taskTitle: g.taskTitle, reason: g.reason, item: { vault: v.slug, id: '', name: label }, site: label, minutes: g.minutes, again });
+  const lg = requestSecret({ person: g.person, taskId: g.taskId, taskTitle: g.taskTitle, reason: g.reason, item: { vault: v.slug, id: '', name: label }, site: label, minutes: g.minutes, scope: scopeOf(g, name), again });
   return lg.id;
 }
 

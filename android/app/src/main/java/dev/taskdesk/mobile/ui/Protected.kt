@@ -276,7 +276,7 @@ internal fun LazyListScope.asksYouSection(vm: VaultModel, pg: VaultPage, busy: S
     val open = pg.grants.filter { it.state == "pending" }
     if (open.isNotEmpty()) {
         item { Head(tr(dev.taskdesk.mobile.SettingsTree.Connectors.ASKS_ACCESS)) }
-        open.forEach { g -> item(key = "cg-" + g.id) { ConnectorRequest(vm, g, pg.name(g.account), busy) } }
+        open.forEach { g -> item(key = "cg-" + g.id) { ConnectorRequest(vm, g, pg.name(g.account), pg.grantAccount(g.account), busy) } }
     }
     val active = pg.grants.filter { it.state == "active" }
     if (active.isNotEmpty()) {
@@ -372,10 +372,12 @@ internal fun AsksYouRemoveDialog(vm: VaultModel, a: VaultAccount, onDone: () -> 
 
 
 @Composable
-private fun ConnectorRequest(vm: VaultModel, g: VaultGrant, name: String, busy: String?) {
+private fun ConnectorRequest(vm: VaultModel, g: VaultGrant, name: String, account: String?, busy: String?) {
     val p = LocalPalette.current
     Panel {
         Row { Text(name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text(if (g.mode == "write") tr("READ AND WRITE") else tr("read only"), color = if (g.mode == "write") p.danger else p.inkFaint, style = MaterialTheme.typography.labelSmall) }
+        // What the yes allows; the asking call below it is one example of it.
+        Text(dev.taskdesk.mobile.GrantScope.text(g.mode, account, g.minutes), style = MaterialTheme.typography.bodyMedium)
         Text(g.reason)
         Text(tr("{task} · {n} min", "task" to g.taskTitle, "n" to g.minutes), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
         val item = vm.pending().firstOrNull { it.id == "c:" + g.id }
@@ -499,6 +501,7 @@ private fun LoginRequest(vm: VaultModel, g: LoginGrant, page: LoginsPage, busy: 
         } else {
             Text(if (g.kind == "card") tr("Pay on {sites}", "sites" to g.sites.joinToString(", ")) + (g.amount?.let { " · $it" } ?: "") else g.sites.joinToString(", "), fontWeight = FontWeight.SemiBold)
             g.items.forEach { i -> Text("${if (i.id == null) tr("Any login for {host}", "host" to i.host) else i.title} · ${g.vaultNames?.get(i.vault) ?: i.vault}", style = MaterialTheme.typography.bodySmall) } // i18n-ignore: its parts go through tr()
+            g.scopeText?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             Text(g.reason)
             Text(if (g.kind == "card") (if (g.submit == true) tr("{task} · one payment, Dreamshift presses pay", "task" to g.taskTitle) else tr("{task} · one payment", "task" to g.taskTitle)) else tr("{task} · {n} h", "task" to g.taskTitle, "n" to g.minutes / 60), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
         }
@@ -1177,6 +1180,8 @@ fun ApprovalPopup(vm: VaultModel) {
                                 val title = if (Approve.repeatsSite(i.title, s.sites.orEmpty() + i.host)) null else i.label
                                 Text(listOfNotNull(title, s.vaultName(i.vault), Approve.managerName(manager)).joinToString(" · "), style = MaterialTheme.typography.bodySmall) // i18n-ignore: names joined
                             }
+                            // A sealed connector's key request: what the yes allows first (GrantScope), as on a connector request.
+                            item.g.scopeText?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                             Text(s?.reason ?: item.g.reason)
                             val task = s?.task ?: item.g.taskTitle
                             val submit = if (s != null) s.card?.submit else if (item.g.kind == "card") item.g.submit == true else null
@@ -1192,6 +1197,8 @@ fun ApprovalPopup(vm: VaultModel) {
                     }
                     is Pending.Connector -> {
                         Text("${item.page.name(item.g.account)} · ${if (item.g.mode == "write") tr("READ AND WRITE") else tr("read only")}", color = if (item.g.mode == "write") p.danger else p.inkMuted, style = MaterialTheme.typography.labelMedium) // i18n-ignore: its parts go through tr()
+                        // What the yes allows first; the asking call (the reason) below it is one example of it.
+                        Text(dev.taskdesk.mobile.GrantScope.text(item.g.mode, item.page.grantAccount(item.g.account), item.g.minutes), style = MaterialTheme.typography.bodyMedium)
                         Text(item.g.reason)
                         Text(tr("{task} · {n} min", "task" to item.g.taskTitle, "n" to item.g.minutes), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
                     }
@@ -1230,8 +1237,8 @@ fun ApprovalsCard(items: List<Pending>, onShow: (String) -> Unit, denyFromCard: 
                 }
             }) {
                 Text(when (i) {
-                    is Pending.Login -> listOfNotNull(if (i.g.kind == "change") i.g.lines?.firstOrNull() else null, i.g.reason).joinToString(" · ")
-                    is Pending.Connector -> i.g.reason
+                    is Pending.Login -> listOfNotNull(if (i.g.kind == "change") i.g.lines?.firstOrNull() else null, i.g.scopeText, i.g.reason).joinToString(" · ")
+                    is Pending.Connector -> "${dev.taskdesk.mobile.GrantScope.text(i.g.mode, i.page.grantAccount(i.g.account), i.g.minutes)} · ${i.g.reason}" // i18n-ignore: its parts go through tr()
                     is Pending.Sms -> i.r.reason
                     is Pending.Mac -> i.g.reason
                 }, style = MaterialTheme.typography.bodySmall, maxLines = 3)

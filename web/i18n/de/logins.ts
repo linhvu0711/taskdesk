@@ -976,4 +976,8 @@ export const DE_LOGINS: Record<string, string> = {
   'Don\'t sign in automatically': 'Nicht automatisch anmelden',
   'AutoFill in Chrome fills this login and leaves the sign-in click to you': 'AutoFill in Chrome füllt dieses Login aus und überlässt dir den Klick zum Anmelden',
   'Off for every login in Settings › Passwords and keys › AutoFill': 'Für alle Logins aus in Einstellungen › Passwörter und Schlüssel › AutoFill',
+  "Allows all reads and writes of this chat to {account} for up to {n} min": "Erlaubt bis zu {n} Min. alle Lese- und Schreibzugriffe dieses Chats auf {account}",
+  "Allows all reads and writes of this chat to a removed connector for up to {n} min": "Erlaubt bis zu {n} Min. alle Lese- und Schreibzugriffe dieses Chats auf einen entfernten Konnektor",
+  "Allows all reads of this chat from {account} for up to {n} min": "Erlaubt bis zu {n} Min. alle Lesezugriffe dieses Chats auf {account}",
+  "Allows all reads of this chat from a removed connector for up to {n} min": "Erlaubt bis zu {n} Min. alle Lesezugriffe dieses Chats auf einen entfernten Konnektor",
 };

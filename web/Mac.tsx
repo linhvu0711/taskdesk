@@ -13,6 +13,7 @@ import { CloseButton, Surface, keyAway } from './surface.tsx';
 import { RowMenu, rowMenuOpen } from './RowMenu.tsx';
 import { clientOs, computerLabel, computerName } from "./device.ts";
 import { approvalWays, approvalKey } from "./approvalways.ts";
+import { grantScopeText } from "./grantscope.ts";
 import { inOverlay, isTyping, escUsed } from './typing.ts';
 import { Badge, Dot, Notice, Segmented, Select, SetRowsSkeleton, Skeleton, Switch, Kbd, Shimmer } from "./ui.tsx";
 import { getLang, t, useT, useTN, plural } from './i18n.ts';
@@ -156,6 +157,8 @@ export function SiteLoginRequests({ taskId, prompts }: { taskId?: string; prompt
         <div className="login-request" key={r.id}>
           <span className="login-request-main">
             {head(r.id, r.kind === "change" ? tr("Change in 1Password?") : r.kind === "card" ? (r.amount ? tr("Pay on {sites} ({amount})?", { sites: r.sites.join(", "), amount: r.amount }) : tr("Pay on {sites}?", { sites: r.sites.join(", ") })) : r.kind === "secret" ? tr("Use {sites}?", { sites: r.sites.join(", ") }) : tr("Login for {sites}?", { sites: r.sites.join(", ") }))}
+            {/* A sealed connector's key request opens a task grant: what the yes allows, as on the phone-only card below. */}
+            {r.kind === "secret" && r.mode && r.account !== undefined && r.minutes ? <span className="login-request-scope">{grantScopeText(tr, r.mode, r.account, r.minutes)}</span> : null}
             {detail(r.id, `${r.taskTitle} · ${r.items.join(", ")} · ${r.reason}`)}
           </span>
           <span className="login-request-actions">
@@ -193,6 +196,8 @@ export function SiteLoginRequests({ taskId, prompts }: { taskId?: string; prompt
         <div className="login-request" key={r.id}>
           <span className="login-request-main">
             {head(r.id, tr(r.kind === "sms" ? "SMS code?" : r.kind === "connector" ? "Connector access?" : "Protected account?"))}
+            {/* What the yes allows: every call of this chat of that kind (writing covers reading) for up to its minutes; the asking call is in the details. */}
+            {r.kind !== "sms" && r.mode && r.account !== undefined && r.minutes ? <span className="login-request-scope">{grantScopeText(tr, r.mode, r.account, r.minutes)}</span> : null}
             {detail(r.id, `${r.taskTitle} · ${r.what} · ${r.reason}`)}
           </span>
           <span className="hint">{tr(r.kind === "sms" ? "Only your phone can approve this: the code arrives there." : r.kind === "connector" ? "Only your phone can approve this: the connector asks you there." : "Only your phone can approve this: the sign-in lives there.")}</span>

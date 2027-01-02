@@ -198,6 +198,7 @@ enum ShownChange {
 
 struct SealedToken: Codable { var v: Int; var epk: String; var box: String; var kid: String }
 struct LoginFill: Codable { var at: Double; var item: String; var site: String; var kind: String; var status: String; var taskTitle: String? }
+struct LoginGrantScope: Codable { var mode: String; var account: String? }
 struct LoginItemRef: Codable { var vault: String; var id: String?; var title: String; var host: String }
 struct LoginGrantItem: Codable, Identifiable {
     var id: String
@@ -230,6 +231,11 @@ struct LoginGrantItem: Codable, Identifiable {
     var mint: LoginMint?
     /// Later in the approval: the server asks this phone to refresh again without asking Face ID.
     var remint: Bool?
+    /// A sealed connector's key request: the task grant it opens (server/sitelogins.ts `scope`), for the line that says
+    /// what a yes allows (GrantScope).
+    var scope: LoginGrantScope?
+    /// That line in the app's language; nil for every other request.
+    var scopeText: String? { scope.map { GrantScope.text(mode: $0.mode, account: $0.account, minutes: minutes) } }
     /// The signed text, read here (v2 only, this request only): the only source of what the card shows for it.
     var shown: Shown? {
         guard let t = signText, let s = try? JSONDecoder().decode(Shown.self, from: Data(t.utf8)), s.v == 2, s.id == id, s.rev == (rev ?? 1) else { return nil }
@@ -535,6 +541,7 @@ struct WebLoginsSections: View {
                 ForEach(Array(g.items.enumerated()), id: \.offset) { _, i in
                     Label("\(i.id == nil ? tr("Any login for {host}", ["host": i.host]) : i.title) · \(g.vaultNames?[i.vault] ?? i.vault)", systemImage: g.kind == "card" ? "creditcard" : "key").font(.caption) // i18n-ignore
                 }
+                if let sc = g.scopeText { Text(sc).font(.subheadline) }
                 Text(g.reason).font(.body)
                 Text(g.kind == "card" ? "\(g.taskTitle) · " + (g.submit == true ? tr("one payment, Dreamshift presses pay") : tr("one payment")) : "\(g.taskTitle) · \(g.minutes / 60) h").font(.caption).foregroundStyle(.secondary)
             }

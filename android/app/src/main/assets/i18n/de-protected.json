@@ -498,7 +498,6 @@
   "This request needs a newer Dreamshift app. Update the app and try again.": "Für diese Anfrage brauchst du eine neuere Dreamshift-App. Aktualisiere die App und versuch es nochmal.",
   "Read and write access to {name}": "Lese- und Schreibzugriff auf {name}",
   "Read access to {name}": "Lesezugriff auf {name}",
-  "{n} min for {task}: {reason}": "{n} Min. für {task}: {reason}",
   "The sign-in is not on this phone. Remove the account and add it again.": "Die Anmeldung ist nicht auf diesem Handy. Entferne das Konto und füge es neu hinzu.",
   "The provider gave no access token.": "Der Anbieter hat kein Zugriffstoken geliefert.",
   "Approved until {time}.": "Freigegeben bis {time}.",
@@ -1061,5 +1060,9 @@
   "One-time codes for {site}": "Einmalcodes für {site}",
   "Suggestions for {site}": "Vorschläge für {site}",
   "Tap to fill the code.": "Tippe, um den Code einzusetzen.",
-  "One-time codes": "Einmalcodes"
+  "One-time codes": "Einmalcodes",
+  "Allows all reads and writes of this chat to {account} for up to {n} min": "Erlaubt bis zu {n} Min. alle Lese- und Schreibzugriffe dieses Chats auf {account}",
+  "Allows all reads and writes of this chat to a removed connector for up to {n} min": "Erlaubt bis zu {n} Min. alle Lese- und Schreibzugriffe dieses Chats auf einen entfernten Konnektor",
+  "Allows all reads of this chat from {account} for up to {n} min": "Erlaubt bis zu {n} Min. alle Lesezugriffe dieses Chats auf {account}",
+  "Allows all reads of this chat from a removed connector for up to {n} min": "Erlaubt bis zu {n} Min. alle Lesezugriffe dieses Chats auf einen entfernten Konnektor"
 }

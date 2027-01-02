@@ -54,7 +54,7 @@ object Approve {
         if (acc != null && acc.isServerConnector) {
             val name = acc.connector ?: g.account
             return try {
-                val ok = Auth.confirm(if (g.mode == "write") tr("Read and write access to {name}", "name" to name) else tr("Read access to {name}", "name" to name), tr("{n} min for {task}: {reason}", "n" to g.minutes, "task" to g.taskTitle, "reason" to g.reason))
+                val ok = Auth.confirm(if (g.mode == "write") tr("Read and write access to {name}", "name" to name) else tr("Read access to {name}", "name" to name), "${dev.taskdesk.mobile.GrantScope.text(g.mode, dev.taskdesk.mobile.GrantScope.account(acc), g.minutes)} · ${g.taskTitle}: ${g.reason}") // i18n-ignore: its parts go through tr()
                 if (!ok) return null
                 authed()
                 api.call("$path/approve", "POST", emptyMap<String, Any?>())
@@ -72,7 +72,7 @@ object Approve {
         if (p == null) return failed(api, path, tr("This request needs a newer Dreamshift app. Update the app and try again."))
         val write = g.mode == "write"
         return try {
-            Auth.confirm(if (write) tr("Read and write access to {name}", "name" to (acc.connector ?: acc.email)) else tr("Read access to {name}", "name" to (acc.connector ?: acc.email)), tr("{n} min for {task}: {reason}", "n" to g.minutes, "task" to g.taskTitle, "reason" to g.reason))
+            Auth.confirm(if (write) tr("Read and write access to {name}", "name" to (acc.connector ?: acc.email)) else tr("Read access to {name}", "name" to (acc.connector ?: acc.email)), "${dev.taskdesk.mobile.GrantScope.text(g.mode, dev.taskdesk.mobile.GrantScope.account(acc), g.minutes)} · ${g.taskTitle}: ${g.reason}") // i18n-ignore: its parts go through tr()
             authed()
             val refresh = SecretStore.read(ctx, acc.secretName) ?: throw IllegalStateException(tr("The sign-in is not on this phone. Remove the account and add it again."))
             // A read approval asks for this app's own read scopes, never the server's, and refuses a token with more.
@@ -175,9 +175,9 @@ object Approve {
         }
         g.mint?.let { m ->
             if (m.reveal == true) return tr("Hand {name} back to the server?", "name" to m.name) + " " + tr("Its sign-in goes back to the server, readable by it.")
-            return tr("Use {sites}?", "sites" to g.sites.joinToString(", ")) + " " + g.reason
+            return tr("Use {sites}?", "sites" to g.sites.joinToString(", ")) + (g.scopeText?.let { " $it." } ?: "") + " " + g.reason
         }
-        if (g.kind == "secret") return tr("Use {sites}?", "sites" to g.sites.joinToString(", ")) + " " + g.reason
+        if (g.kind == "secret") return tr("Use {sites}?", "sites" to g.sites.joinToString(", ")) + (g.scopeText?.let { " $it." } ?: "") + " " + g.reason
         return if (g.kind == "card") tr("Pay on {sites} with {card}: {reason}", "sites" to g.sites.joinToString(", ") + (g.amount?.let { " ($it)" } ?: ""), "card" to (g.items.firstOrNull()?.title ?: tr("a card")), "reason" to g.reason)
         else tr("Login for {sites} ({vaults}): {reason}", "sites" to g.sites.joinToString(", "), "vaults" to tr("opens {vaults}", "vaults" to g.opens.joinToString(", ")), "reason" to g.reason)
     }

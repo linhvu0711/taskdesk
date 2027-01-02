@@ -1,0 +1,102 @@
+{
+  "about": "What a yes to a connector request allows (web/grantscope.ts): one approval covers every call of this chat to that account in that mode (writing covers reading) for up to its minutes. `accounts`: how every request names the account (`grantAccount`); null means it is gone. The web (grantscope.test.ts), the iPhone (GrantScopeTests) and Android (GrantScopeTest) run every case in every language.",
+  "cases": [
+    {
+      "name": "writing, which reads too",
+      "mode": "write",
+      "account": "gmail",
+      "minutes": 30,
+      "key": "Allows all reads and writes of this chat to {account} for up to {n} min",
+      "en": "Allows all reads and writes of this chat to gmail for up to 30 min",
+      "de": "Erlaubt bis zu 30 Min. alle Lese- und Schreibzugriffe dieses Chats auf gmail",
+      "es": "Permite hasta 30 min todas las lecturas y escrituras de este chat en gmail",
+      "fr": "Autorise jusqu’à 30 min toutes les lectures et écritures de cette discussion dans gmail"
+    },
+    {
+      "name": "reading",
+      "mode": "read",
+      "account": "google-private",
+      "minutes": 30,
+      "key": "Allows all reads of this chat from {account} for up to {n} min",
+      "en": "Allows all reads of this chat from google-private for up to 30 min",
+      "de": "Erlaubt bis zu 30 Min. alle Lesezugriffe dieses Chats auf google-private",
+      "es": "Permite hasta 30 min todas las lecturas de este chat en google-private",
+      "fr": "Autorise jusqu’à 30 min toutes les lectures de cette discussion dans google-private"
+    },
+    {
+      "name": "another length",
+      "mode": "write",
+      "account": "slack",
+      "minutes": 5,
+      "key": "Allows all reads and writes of this chat to {account} for up to {n} min",
+      "en": "Allows all reads and writes of this chat to slack for up to 5 min",
+      "de": "Erlaubt bis zu 5 Min. alle Lese- und Schreibzugriffe dieses Chats auf slack",
+      "es": "Permite hasta 5 min todas las lecturas y escrituras de este chat en slack",
+      "fr": "Autorise jusqu’à 5 min toutes les lectures et écritures de cette discussion dans slack"
+    },
+    {
+      "name": "an unknown mode reads",
+      "mode": "",
+      "account": "gmail",
+      "minutes": 30,
+      "key": "Allows all reads of this chat from {account} for up to {n} min",
+      "en": "Allows all reads of this chat from gmail for up to 30 min",
+      "de": "Erlaubt bis zu 30 Min. alle Lesezugriffe dieses Chats auf gmail",
+      "es": "Permite hasta 30 min todas las lecturas de este chat en gmail",
+      "fr": "Autorise jusqu’à 30 min toutes les lectures de cette discussion dans gmail"
+    },
+    {
+      "name": "writing to a removed account",
+      "mode": "write",
+      "account": null,
+      "minutes": 30,
+      "key": "Allows all reads and writes of this chat to a removed connector for up to {n} min",
+      "en": "Allows all reads and writes of this chat to a removed connector for up to 30 min",
+      "de": "Erlaubt bis zu 30 Min. alle Lese- und Schreibzugriffe dieses Chats auf einen entfernten Konnektor",
+      "es": "Permite hasta 30 min todas las lecturas y escrituras de este chat en un conector eliminado",
+      "fr": "Autorise jusqu’à 30 min toutes les lectures et écritures de cette discussion dans un connecteur supprimé"
+    },
+    {
+      "name": "reading from a removed account",
+      "mode": "read",
+      "account": null,
+      "minutes": 15,
+      "key": "Allows all reads of this chat from a removed connector for up to {n} min",
+      "en": "Allows all reads of this chat from a removed connector for up to 15 min",
+      "de": "Erlaubt bis zu 15 Min. alle Lesezugriffe dieses Chats auf einen entfernten Konnektor",
+      "es": "Permite hasta 15 min todas las lecturas de este chat en un conector eliminado",
+      "fr": "Autorise jusqu’à 15 min toutes les lectures de cette discussion dans un connecteur supprimé"
+    }
+  ],
+  "accounts": [
+    {
+      "name": "a connector is named by its connector",
+      "connector": "gmail",
+      "email": "ann@example.com",
+      "is": "gmail"
+    },
+    {
+      "name": "a Google account without a connector name: its email",
+      "connector": null,
+      "email": "ann@example.com",
+      "is": "ann@example.com"
+    },
+    {
+      "name": "an empty connector counts as none",
+      "connector": "",
+      "email": "ann@example.com",
+      "is": "ann@example.com"
+    },
+    {
+      "name": "neither: no name",
+      "connector": null,
+      "email": "",
+      "is": null
+    },
+    {
+      "name": "an account that is gone",
+      "gone": true,
+      "is": null
+    }
+  ]
+}

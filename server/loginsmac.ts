@@ -16,7 +16,9 @@ import { createRequire } from 'node:module';
 import { slugOf } from './onepass.ts';
 import { clip } from '../shared/text/clip.ts';
 import { type Sealed, SEALED_V, aadFor, open, seal } from './sealed.ts';
-import { cardLine, loginLine, secretLine, vaultList } from './macprompt.ts';
+import { cardLine, loginLine, macLang, secretLine, vaultList } from './macprompt.ts';
+import { grantScopeEnglish } from '../web/grantscope.ts';
+import { serverTextIn } from '../web/i18n/server.ts';
 import { homeData } from './datahome.ts';
 
 /** A sealed connector's approval on this Mac (docs/security-model.md "Connector sign-ins: the device mints the access
@@ -130,12 +132,19 @@ export async function loginsKeyForPairing(): Promise<string | null> {
   return typeof r.publicKey === 'string' ? r.publicKey : null;
 }
 
-export type LoginsAsk = { id: string; rev: number; person: string; taskTitle: string; reason: string; sites: string[]; items: { title: string; host: string; vault: string }[]; minutes: number; sealed: Record<string, Sealed>; vaultNames: Record<string, string>; kind?: 'card' | 'secret'; amount?: string; submit?: boolean; mint?: Mint };
+export type LoginsAsk = { id: string; rev: number; person: string; taskTitle: string; reason: string; sites: string[]; items: { title: string; host: string; vault: string }[]; minutes: number; sealed: Record<string, Sealed>; vaultNames: Record<string, string>; kind?: 'card' | 'secret'; amount?: string; submit?: boolean; mint?: Mint; /** a sealed connector's key request: the task grant it opens (web/grantscope.ts) */ scope?: { mode: 'read' | 'write'; account: string | null } };
 export type LoginsAnswer = { id: string; rev: number; ok: boolean; tokens?: Record<string, string> };
 
 const ID = /^login_[a-f0-9]{12}$/;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const str = (v: unknown, n: number) => clip(String(v ?? ''), n);
+
+/** A key request's grant scope (sitelogins.ts `scope`), checked; anything else is none. The same as electron/devicekey.cjs. */
+const scopeOf = (v: unknown): { scope?: { mode: 'read' | 'write'; account: string | null } } => {
+  const s = v && typeof v === 'object' ? (v as { mode?: unknown; account?: unknown }) : null;
+  if (!s || (s.mode !== 'read' && s.mode !== 'write')) return {};
+  return { scope: { mode: s.mode, account: typeof s.account === 'string' && s.account.trim() ? str(s.account, 200) : null } };
+};
 
 /** The request as the server sent it, checked (shape and sizes); null when it is not one. */
 export function readAsk(m: Record<string, unknown>): LoginsAsk | null {
@@ -163,7 +172,7 @@ export function readAsk(m: Record<string, unknown>): LoginsAsk | null {
   }
   // Which password manager reads each vault (only for the sheet's text; a name we do not know is left out).
   const items = (Array.isArray(m.items) ? m.items : []).slice(0, 20).map((i) => ({ title: str((i as { title?: unknown }).title, 120), host: str((i as { host?: unknown }).host, 253), vault: str((i as { vault?: unknown }).vault, 100) }));
-  return { id: m.id, rev: m.rev, person: m.person, taskTitle: str(m.taskTitle, 120), reason: str(m.reason, 600), sites: (Array.isArray(m.sites) ? m.sites : []).slice(0, 10).map((x) => str(x, 253)), items, minutes: Math.max(1, Math.min(1440, Number(m.minutes) || 120)), sealed, vaultNames, ...(m.kind === 'secret' || mint ? { kind: 'secret' as const } : {}), ...(mint ? { mint } : {}), ...(m.kind === 'card' ? { kind: 'card' as const, submit: m.submit === true, ...(typeof m.amount === 'string' && m.amount ? { amount: str(m.amount, 40) } : {}) } : {}) };
+  return { id: m.id, rev: m.rev, person: m.person, taskTitle: str(m.taskTitle, 120), reason: str(m.reason, 600), sites: (Array.isArray(m.sites) ? m.sites : []).slice(0, 10).map((x) => str(x, 253)), items, minutes: Math.max(1, Math.min(1440, Number(m.minutes) || 120)), sealed, vaultNames, ...(m.kind === 'secret' || mint ? { kind: 'secret' as const, ...scopeOf(m.scope) } : {}), ...(mint ? { mint } : {}), ...(m.kind === 'card' ? { kind: 'card' as const, submit: m.submit === true, ...(typeof m.amount === 'string' && m.amount ? { amount: str(m.amount, 40) } : {}) } : {}) };
 }
 
 /** The Touch ID sheet's text (macprompt.ts): the site first, then one short line. */
@@ -172,7 +181,12 @@ export function askText(a: LoginsAsk): { title: string; info: string } {
   if (a.kind === 'card') return cardLine({ sites: a.sites, amount: a.amount, card: a.items.map((i) => i.title).join(', '), taskTitle: a.taskTitle, submit: a.submit, vaults });
   // A connector's sign-in or a key (connseal.ts, `taskdesk secret get`): no site, nothing typed into a page.
   if (a.mint?.reveal) return { title: `Dreamshift: hand the ${a.mint.name} back to the server?`, info: ['Every chat can then use it without asking.', vaultList(vaults)].filter(Boolean).join('\n') };
-  if (a.kind === 'secret') return secretLine({ sites: a.sites, taskTitle: a.taskTitle, minutes: a.minutes, vaults });
+  if (a.kind === 'secret') {
+    const base = secretLine({ sites: a.sites, taskTitle: a.taskTitle, minutes: a.minutes, vaults });
+    // What a yes allows first (web/grantscope.ts), as on every other app.
+    const scope = a.scope ? serverTextIn(macLang(), grantScopeEnglish(a.scope.mode, a.scope.account, a.minutes)) : '';
+    return scope ? { title: base.title, info: `${scope}\n${base.info}` } : base;
+  }
   return loginLine({ sites: a.sites, items: a.items, taskTitle: a.taskTitle, minutes: a.minutes, vaults });
 }
 
