@@ -77,6 +77,13 @@ function agentsThereOf(v) {
   return out;
 }
 
+/**
+ * The arguments that run one of Dreamshift's own POSIX scripts through the person's login shell (`rest`: its $0, $1, …),
+ * so it sees their PATH and variables. fish cannot read POSIX scripts (`c=$(…)`): it reads the person's files, then
+ * hands the script to sh.
+ */
+const loginArgs = (shell, script, ...rest) => (path.basename(shell) === 'fish' ? ['-lc', 'exec /bin/sh -c $argv', script, ...rest] : ['-lc', script, ...rest]);
+
 /** The login shell's PATH (Mac and Linux), null on Windows or when the shell does not answer in 5 s. */
 function readLoginPath({ env = process.env, platform = process.platform, run = execFile } = {}) {
   if (platform === 'win32') return Promise.resolve(null);
@@ -131,4 +138,4 @@ function createAgentsCheck({ home = os.homedir(), env = process.env, platform = 
   };
 }
 
-module.exports = { BIN, SIGN_IN, TTL_MS, binsOf, pathFromShell, dirsOf, agentsHere, agentsThereOf, readLoginPath, createAgentsCheck };
+module.exports = { BIN, SIGN_IN, TTL_MS, binsOf, pathFromShell, dirsOf, agentsHere, agentsThereOf, loginArgs, readLoginPath, createAgentsCheck };

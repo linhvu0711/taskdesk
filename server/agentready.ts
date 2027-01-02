@@ -22,12 +22,15 @@ type Check = { setBins(list: unknown): Promise<AgentsThere>; now(): AgentsThere 
 const ready = createRequire(import.meta.url)('../electron/agentsready.cjs') as {
   agentsThereOf(v: unknown): AgentsThere | null;
   createAgentsCheck(o?: Record<string, unknown>): Check;
+  loginArgs(shell: string, script: string, ...rest: string[]): string[];
 };
 
 /** What a computer sent (hello, stats), checked; null from an older app. COMPAT-UNTIL 2027-07-06: computers whose app sends no agents list */
 export const agentsThereOf = (v: unknown): AgentsThere | null => ready.agentsThereOf(v);
 /** This computer's checker (the Mac's service, macagent.ts). */
 export const agentsCheck = (): Check => ready.createAgentsCheck();
+/** How this computer's login shell runs one of Dreamshift's own scripts (the Mac's service, macagent.ts). */
+export const loginArgs = ready.loginArgs;
 
 /** The command an engine starts on a computer for this provider (`agent`: an ACP provider's agent id), null: none. */
 export function agentBin(engine: Engine, agent?: string): string | null {

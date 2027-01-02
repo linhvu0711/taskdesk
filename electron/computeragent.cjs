@@ -31,7 +31,7 @@ const { spawn, execFileSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { t: L } = require('./i18n.cjs');
 const { DEVICE_CAPS } = require('./devicekey.cjs');
-const { createAgentsCheck } = require('./agentsready.cjs');
+const { createAgentsCheck, loginArgs } = require('./agentsready.cjs');
 const { findChrome } = require('./platform.cjs');
 const { isLoopbackName } = require('./thismachine.cjs');
 const { endProcess, signalGroup } = require('./endprocess.cjs');
@@ -354,12 +354,12 @@ function toolSpawn(m, cuaPath) {
  * How a computer with `spawn` (Linux) starts a process: a script or a command through the login shell (`$SHELL -lc`, the
  * person's PATH), but Cua Driver by the path the desktop app found or keeps (cuadriver.cjs: the person's own first, else
  * Dreamshift's own folder, which is on no PATH), with no shell: its MCP server talks JSON-RPC on stdout, which a login
- * profile that prints something would break, and the shell wrapper needs a POSIX shell (fish has no `c=$(…)`).
+ * profile that prints something would break.
  */
 function procSpawn({ script, argv, cuaPath, shell }) {
-  if (script) return { bin: shell, args: ['-lc', script] };
+  if (script) return { bin: shell, args: loginArgs(shell, script) };
   if (argv[0] === 'cua-driver' && cuaPath) return { bin: cuaPath, args: argv.slice(1) };
-  return { bin: shell, args: ['-lc', 'c=$(command -v "$1" 2>/dev/null) || c="$HOME/.local/bin/$1"; shift; exec "$c" "$@"', 'taskdesk', ...argv] };
+  return { bin: shell, args: loginArgs(shell, 'c=$(command -v "$1" 2>/dev/null) || c="$HOME/.local/bin/$1"; shift; exec "$c" "$@"', 'taskdesk', ...argv) };
 }
 
 /** A file action from the server, checked: file.read / file.write with a path (and content), else why not. */

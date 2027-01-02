@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -79,7 +79,7 @@ test('Windows starts one process for the server: Cua Driver\'s MCP server, by it
 test('Linux starts Cua Driver by the path the app found, with no login shell; everything else through the shell', () => {
   const exe = '/home/alice/.local/share/taskdesk/cua-driver/0.76.3/cua-driver';
   const fish = '/usr/bin/fish';
-  // No shell: a login profile that prints would break the MCP server's JSON-RPC on stdout, and fish has no `c=$(…)`.
+  // No shell: a login profile that prints would break the MCP server's JSON-RPC on stdout.
   assert.deepEqual(a.procSpawn({ argv: ['cua-driver', 'mcp'], cuaPath: exe, shell: fish }), { bin: exe, args: ['mcp'] });
   assert.deepEqual(a.procSpawn({ argv: ['cua-driver', '--version'], cuaPath: exe, shell: fish }), { bin: exe, args: ['--version'] });
   // No driver found: the shell looks for one on the PATH, as before.
@@ -88,6 +88,21 @@ test('Linux starts Cua Driver by the path the app found, with no login shell; ev
   assert.deepEqual(none.args.slice(-3), ['taskdesk', 'cua-driver', 'mcp']);
   assert.deepEqual(a.procSpawn({ script: 'cua-driver mcp', argv: [], cuaPath: exe, shell: '/bin/bash' }), { bin: '/bin/bash', args: ['-lc', 'cua-driver mcp'] });
   assert.equal(a.procSpawn({ argv: ['claude', '-p'], cuaPath: exe, shell: '/bin/bash' }).bin, '/bin/bash');
+});
+
+test('a fish login shell hands the script to sh, with every argument as it is', (t) => {
+  const argv = ['printf', '%s|', 'two words', "it's", '$HOME \\ "q"', '', 'a\nb'];
+  const sh = a.procSpawn({ argv, shell: '/bin/bash' });
+  assert.deepEqual(a.procSpawn({ argv, shell: '/usr/bin/fish' }).args, ['-lc', 'exec /bin/sh -c $argv', ...sh.args.slice(1)]);
+  assert.deepEqual(a.procSpawn({ script: 'x=$(pwd)', argv: [], shell: '/usr/bin/fish' }).args, ['-lc', 'exec /bin/sh -c $argv', 'x=$(pwd)']);
+  // With the real fish where it is installed (an empty home: the person's own fish files could print something).
+  const fish = a.onPath('fish');
+  if (!fish) return;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'td-fish-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const how = a.procSpawn({ argv, shell: fish });
+  const out = execFileSync(how.bin, how.args, { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home } });
+  assert.equal(out, argv.slice(2).map((x) => `${x}|`).join(''));
 });
 
 test('file actions only; the kit\'s actions need the Mac', () => {

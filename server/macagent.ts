@@ -17,7 +17,7 @@ import { claudeHere } from './claudethere.ts';
 import { cuaPermissions } from './macperms.ts';
 import { appleSpeechHelper } from './speech/apple.ts';
 import { displayNameHere } from './computername.ts';
-import { agentsCheck } from './agentready.ts';
+import { agentsCheck, loginArgs } from './agentready.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -952,7 +952,7 @@ export function onProc(id: string, m: { t?: string; kind?: unknown; argv?: unkno
     if (m.env && typeof m.env === 'object') for (const [k, v] of Object.entries(m.env as Record<string, unknown>)) if (typeof v === 'string' && (ENV_OK.test(k) || (agent && agentEnvOk(k)))) env[k] = v;
     const shell = process.env.SHELL || '/bin/zsh';
     // A login shell finds `claude` (and the person's own PATH); "$@" keeps every argument as it is.
-    const args = script ? ['-lc', script] : ['-lc', 'c=$(command -v "$1" 2>/dev/null) || c="$HOME/.local/bin/$1"; shift; exec "$c" "$@"', 'taskdesk', ...argv];
+    const args = script ? loginArgs(shell, script) : loginArgs(shell, 'c=$(command -v "$1" 2>/dev/null) || c="$HOME/.local/bin/$1"; shift; exec "$c" "$@"', 'taskdesk', ...argv);
     let p: ChildProcess;
     try {
       p = spawn(shell, args, { cwd: cwdOf(m.cwd), env, stdio: ['pipe', 'pipe', 'pipe'], detached: true });
