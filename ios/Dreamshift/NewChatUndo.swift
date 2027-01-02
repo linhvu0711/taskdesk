@@ -8,6 +8,8 @@ import Foundation
 enum NewChatUndo {
     /// A forked chat's first line (shared/items/noteitem.ts FORKED_FROM): the server sets it as the line's labelKey.
     static let forkedFrom = "Forked from “{title}” before “{text}”." // i18n-ignore: a key the server sets, not text
+    /// A thinking step's tool name (shared/items/toolitem.ts THINKING_TOOL): a thought alone is not work.
+    static let thinkingTool = "Thinking" // i18n-ignore: a tool name the server sets, not text
     private static let work: Set<String> = ["assistant", "fold", "ask", "done", "stack"]
 
     /// One line of the chat as the rule reads it (the phone listener leaves rewound lines out, so `hidden` is for the cases).
@@ -25,7 +27,7 @@ enum NewChatUndo {
         let maxUsers = fork == nil ? 1 : 0
         var users = 0
         for e in chat[(fork.map { $0 + 1 } ?? 0)...] where !e.hidden {
-            if work.contains(e.kind) || (e.kind == "tool" && e.name != "Thinking") { return true }
+            if work.contains(e.kind) || (e.kind == "tool" && e.name != thinkingTool) { return true }
             if e.kind == "user" { users += 1; if users > maxUsers { return true } }
         }
         return false

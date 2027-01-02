@@ -13,6 +13,8 @@ import dev.taskdesk.mobile.api.ChatEvent
 object NewChatUndo {
     /** A forked chat's first line (shared/items/noteitem.ts FORKED_FROM): the server sets it as the line's labelKey. */
     const val FORKED_FROM = "Forked from “{title}” before “{text}”." // i18n-ignore: a key the server sets, not text
+    /** A thinking step's tool name (shared/items/toolitem.ts THINKING_TOOL): a thought alone is not work. */
+    const val THINKING_TOOL = "Thinking" // i18n-ignore: a tool name the server sets, not text
     private val WORK = setOf("assistant", "fold", "ask", "done", "stack")
 
     /** Whether the chat already has an answer, a step (not a thought), a card, a fold or a second message, so deleting it would lose work.
@@ -23,7 +25,7 @@ object NewChatUndo {
         var users = 0
         for (e in chat.drop(fork + 1)) {
             if (e.hidden != null) continue
-            if (e.kind in WORK || (e.kind == "tool" && e.name != "Thinking")) return true
+            if (e.kind in WORK || (e.kind == "tool" && e.name != THINKING_TOOL)) return true
             if (e.kind == "user" && ++users > maxUsers) return true
         }
         return false
