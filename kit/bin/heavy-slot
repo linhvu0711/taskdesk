@@ -15,6 +15,9 @@
 # reading (flock needs no more) and only when it is a plain file, never a symlink; a marker is written only as a new
 # file (noclobber: O_EXCL, which never follows a symlink). Only a folder of the user's own (a test, a Mac) gets its
 # slot files made here.
+# While it holds a slot, the command and all it starts run on at most three quarters of the cores (taskset): one command
+# can start many test processes (six shards at once), and the rest of the server must stay quick. Test runners see the
+# smaller number of cores and start fewer workers. Under 4 cores, or without taskset, nothing is pinned.
 # No flock (macOS) or no usable folder: the command runs at once.
 # After <max-wait-seconds> without a free slot it gives up with exit 75 and a note; the agent runs it again later.
 
@@ -23,8 +26,34 @@ td_heavy_wait=${2:-480}
 td_heavy_label=${3:-heavy command}
 td_heavy_dir=${TASKDESK_HEAVY_DIR:-/run/lock/taskdesk-heavy}
 td_heavy_fd=
+td_heavy_cpus=
+
+td_heavy_pin() {
+  local list part a b i cpus=() keep
+  command -v taskset >/dev/null 2>&1 || return 0
+  list=$(taskset -cp "$$" 2>/dev/null) || return 0
+  list=${list##*: }
+  local IFS=,
+  for part in $list; do
+    a=${part%%-*}
+    b=${part##*-}
+    case $a$b in '' | *[!0-9]*) return 0 ;; esac
+    i=$a
+    while [ "$i" -le "$b" ]; do
+      cpus+=("$i")
+      i=$((i + 1))
+    done
+  done
+  [ "${#cpus[@]}" -ge 4 ] || return 0
+  keep=$((${#cpus[@]} * 3 / 4))
+  # The last ones of the list: the first cores stay free for everything else.
+  taskset -cp "${cpus[*]:${#cpus[@]}-keep}" "$$" >/dev/null 2>&1 && td_heavy_cpus=$list
+  return 0
+}
 
 td_heavy_release() {
+  if [ -n "$td_heavy_cpus" ]; then taskset -cp "$td_heavy_cpus" "$$" >/dev/null 2>&1 || true; fi
+  td_heavy_cpus=
   # A background process can inherit the descriptor. Closing our copy alone would leave the slot locked.
   if [ -n "$td_heavy_fd" ]; then
     flock -u "$td_heavy_fd" || true
@@ -83,6 +112,7 @@ td_heavy_acquire() {
   case $td_heavy_slots in '' | *[!0-9]* | 0) return 0 ;; esac
   if td_heavy_try; then
     td_heavy_mark run
+    td_heavy_pin
     return 0
   fi
   local start=$SECONDS
@@ -96,6 +126,7 @@ td_heavy_acquire() {
     if td_heavy_try; then
       rm -f "$td_heavy_dir/wait.$$" 2>/dev/null
       td_heavy_mark run
+      td_heavy_pin
       echo "Dreamshift: got a heavy-job slot after $((SECONDS - start))s." >&2
       return 0
     fi

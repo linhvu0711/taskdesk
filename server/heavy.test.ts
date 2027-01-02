@@ -44,6 +44,26 @@ test('heavy commands: type checks, linters, test runners, builds, browser tests'
     'pnpm build && du -h dist',
     'git diff --stat && pnpm typecheck',
     'cat package.json; pnpm build',
+    // Node's test runner, a repo's own test scripts, Gradle's test tasks.
+    'node --test',
+    'node --test --test-concurrency=4 server/a.test.ts',
+    'timeout 400 node --test server/a.test.ts 2>&1 | tail -20',
+    'node --import ./server/testenv.ts --test server/x.test.ts',
+    'cd kit && TASKDESK_MODE=server node --no-warnings --test test/*.test.mjs',
+    'for i in 1 2 3; do node scripts/mode-tests.mjs --run --all --shard=$i/3 & done; wait',
+    'node scripts/affected-tests.mjs --run origin/master',
+    'node --import ./server/testenv.ts server/x.test.ts',
+    'node scripts/chat-e2e.mjs --out out',
+    './gradlew testDebugUnitTest',
+    'cd android && ./gradlew --no-daemon :app:testDebugUnitTest --tests "*Foo*"',
+    './gradlew assembleDebug connectedAndroidTest',
+    'gradle check',
+    './gradlew build',
+    './gradlew allTests',
+    'pnpm exec tsx --test a.ts',
+    'node --run test',
+    'node --import ./server/testenv.ts \\\n  --test server/a.test.ts',
+    '(cd kit; node --test)',
   ])
     assert.equal(isHeavy(c), true, c);
 });
@@ -66,8 +86,42 @@ test('light commands stay as they are', () => {
     'pnpm add -D eslint@9.1.0',
     "bash -c '. /opt/taskdesk/kit/bin/heavy-slot 2 300 x && tsc'",
     'npm run testing-docs',
+    'node --import ./server/testenv.ts server/index.ts',
+    'node --test-concurrency=4 server/index.ts',
+    'node scripts/latest.mjs',
+    'node scripts/release-status.mjs server/x.test.ts',
+    'cat scripts/mode-tests.mjs',
+    'grep -n "node --test" package.json',
+    './gradlew assembleDebug',
+    './gradlew --stop',
+    './gradlew assembleDebug -x test',
+    './gradlew app:dependencies --configuration testRuntimeClasspath',
+    './gradlew help --task test',
+    './gradlew assembleAndroidTest',
+    'git add android/gradlew testdata',
+    'node scripts/affected-tests.mjs origin/master',
+    'node scripts/mode-tests.mjs',
+    'node --check scripts/a.test.mjs',
+    'node -e "1" x.test.ts',
   ])
     assert.equal(isHeavy(c), false, c);
+});
+
+test('a hook is read line by line: a light Gradle task before a shell test is no test run', () => {
+  const repo = fs.mkdtempSync(path.join(dir, 'gradle-'));
+  spawnSync('git', ['-C', repo, 'init', '-q']);
+  const hook = path.join(repo, '.git', 'hooks', 'pre-commit');
+  fs.mkdirSync(path.dirname(hook), { recursive: true });
+  fs.writeFileSync(hook, '#!/bin/sh\n./gradlew spotlessApply\nif test -f x; then exit 1; fi\n');
+  assert.equal(heavyGitHook('git commit -m x', repo), false);
+  fs.writeFileSync(hook, '#!/bin/sh\nnode --test\n');
+  assert.equal(heavyGitHook('git commit -m x', repo), true);
+});
+
+test('heavy-env looks closer at every kind of test command (its quick filter is case-sensitive)', () => {
+  const filter = /^ +(\*tsc\*.*)\)$/m.exec(fs.readFileSync(path.join(import.meta.dirname, '..', 'kit', 'bin', 'heavy-env'), 'utf8'))![1];
+  for (const c of ['./gradlew connectedAndroidTest', './gradlew jvmTest', './gradlew build', 'node --test', 'node a.e2e.ts'])
+    assert.equal(spawnSync('bash', ['-c', `case $1 in ${filter}) echo yes ;; esac`, '-', c], { encoding: 'utf8' }).stdout.trim(), 'yes', c);
 });
 
 test('slots: a quarter of the cores by default, the env sets or turns it off', () => {
@@ -294,6 +348,15 @@ test('slot script: a background child does not keep a released slot (#1770)', { 
       if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e;
     }
   }
+});
+
+const cores = os.availableParallelism();
+const hasTaskset = spawnSync('sh', ['-c', 'command -v taskset']).status === 0;
+test('slot script: the command and its children run on three quarters of the cores, the shell gets them back', { skip: !hasFlock || !hasTaskset || cores < 4 }, async () => {
+  const count = `node -p 'os.availableParallelism()'`;
+  const r = await sh(`${wrapHeavy(`${count}; (${count}) & wait`, 1, 5, SCRIPT)}; ${count}`);
+  const kept = Math.floor((cores * 3) / 4);
+  assert.deepEqual(r.out.trim().split('\n').map(Number), [kept, kept, cores], r.err);
 });
 
 test('slot script: cd and variables of the command stay in the shell (Bash keeps its folder)', { skip: !hasFlock }, async () => {

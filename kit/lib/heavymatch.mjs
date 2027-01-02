@@ -12,14 +12,49 @@ const SCRIPTS = String.raw`(?:pnpm|npm|yarn|bun)(?:\s+-[-\w=]+)*\s+(?:run\s+|-w\
 const HEAVY = new RegExp(String.raw`(?:^|[\s;&|(\`/]|\bnpx\s+|\bexec\s+)(?:${TOOLS}|${SCRIPTS})(?=\s|$|[;&|)\`])`, 'm');
 const LIGHT = /(?:^|\s)(?:--version|-v|--help|-h|--init|--showConfig|--watch|watch|\S+:watch)(?=\s|$)/;
 
+// Words that may stand before the command itself: `X=1 timeout 400 node …`, `do node …`, `pnpm exec node …`.
+const BEFORE = /^(?:\w+=.*|-\S*|\d+[smhd]?|time|timeout|env|sudo|nohup|setsid|nice|ionice|stdbuf|exec|command|xargs|npx|pnpm|then|do|else|if|while|until|[!({]+)$/;
+/** Node options with a value of their own (`--import ./x.ts`). */
+const NODE_VALUE = /^(?:-r|-C|--(?:import|require|loader|experimental-loader|conditions|env-file|env-file-if-exists|input-type|test-\S+))$/;
+const GRADLE_VALUE = /^(?:-[xpbcIg]|--(?:exclude-task|configuration|task|tests|project-dir|build-file|settings-file|init-script|gradle-user-home|dependency))$/;
+const GRADLE_TEST = /^(?:build|check|test|allTests|connectedCheck|(?!assemble|bundle|compile|generate|package|process)\w+Tests?)$/;
+
+/** Does one command (no `;`, `|` or `&` in it, quoted text removed) run tests through Node's own runner (`node --import
+ *  ./x.ts --test a.test.ts`, `tsx --test`), a repo's test script (`node scripts/mode-tests.mjs --run`, `node a.test.ts`,
+ *  `node scripts/chat-e2e.mjs`) or Gradle (`./gradlew :app:testDebugUnitTest`)? */
+function runsTests(part) {
+  const words = part.trim().split(/\s+/).map((w) => w.replace(/^[({`]+(?=.)|[)}`]+$/g, ''));
+  while (words.length && BEFORE.test(words[0])) words.shift();
+  const tool = words.shift()?.replace(/^.*\//, '');
+  if (tool === 'node' || tool === 'tsx') {
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      if (/^(?:-c|-e|-p|-pe|--check|--eval|--print)$/.test(w)) return false;
+      if (w === '--test') return true;
+      if (w === '--run') return /^(?:test|e2e|typecheck|type-check|lint|build|check)(?::|$)/.test(words[i + 1] ?? '');
+      if (w.startsWith('-')) {
+        if (NODE_VALUE.test(w) && !(words[i + 1] ?? '-').startsWith('-')) i++;
+        continue;
+      }
+      // Dreamshift's own two only list the test files without --run.
+      if (/(?:^|\/)(?:affected|mode)-tests\.mjs$/.test(w)) return words.includes('--run', i);
+      return /(?:^|[-./_])(?:tests?|e2e)\.[cm]?[jt]s$/.test(w);
+    }
+    return false;
+  }
+  if (tool === 'gradle' || tool === 'gradlew')
+    return words.some((w, i) => !GRADLE_VALUE.test(words[i - 1] ?? '') && GRADLE_TEST.test(w.replace(/^.*:/, '')));
+  return false;
+}
+
 /** Is this Bash command one of the heavy ones? Each command of a line counts on its own: a `-v` of the grep after a
  *  pipe or a `cat` before `;` does not make `pnpm typecheck 2>&1 | grep -v x` or `cat a; pnpm build` light. */
 export function isHeavy(command) {
   if (/(?:^|[\s/])heavy-slot\b/.test(command)) return false;
-  const cmd = command.replace(/(['"]).*?\1/gs, ' ');
+  const cmd = command.replace(/\\\n/g, ' ').replace(/(['"]).*?\1/gs, ' ');
   return cmd
     .split(/[;&|\n]+/)
-    .some((part) => HEAVY.test(part) && !/^\s*(?:echo|printf|cat|grep|rg|git\s+(?:log|show|diff|grep|commit))\b/.test(part) && !LIGHT.test(part));
+    .some((part) => (HEAVY.test(part) || runsTests(part)) && !/^\s*(?:echo|printf|cat|grep|rg|git\s+(?:log|show|diff|grep|commit))\b/.test(part) && !LIGHT.test(part));
 }
 
 // `git commit` and `git push` run the repo's pre-commit / pre-push hook, and those often run the type check and the
@@ -129,7 +164,8 @@ export function heavyGitHook(command, cwd, readerFor) {
       .split('\n')
       .filter((l) => !/^\s*#/.test(l))
       .join('\n');
-    if (text && HEAVY.test(text.replace(/(['"]).*?\1/gs, ' '))) return true;
+    const plain = text.replace(/(['"]).*?\1/gs, ' ');
+    if (HEAVY.test(plain) || plain.split(/[;&|\n]+/).some(runsTests)) return true;
   }
   return false;
 }
