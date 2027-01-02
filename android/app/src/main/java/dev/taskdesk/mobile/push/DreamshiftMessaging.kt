@@ -39,6 +39,14 @@ class DreamshiftMessaging : FirebaseMessagingService() {
             }
             return
         }
+        // The home screen widgets' data changed (server push.ts refreshWidgets): loaded and drawn, nothing is shown.
+        if (d["widgets"] == "1") {
+            val server = sid ?: dev.taskdesk.mobile.SavedServers.current(this) ?: return
+            if (dev.taskdesk.mobile.widget.DreamshiftWidget.placed(this)) kotlinx.coroutines.runBlocking {
+                kotlinx.coroutines.withTimeoutOrNull(15_000) { runCatching { dev.taskdesk.mobile.widget.WidgetSync.refresh(this@DreamshiftMessaging, server) } }
+            }
+            return
+        }
         val nm = NotificationManagerCompat.from(this)
         // A retraction clears only that server's notifications.
         d["clear"]?.split(',')?.filter { it.isNotBlank() }?.forEach { nm.cancel(Push.tag(sid, it), 1) }

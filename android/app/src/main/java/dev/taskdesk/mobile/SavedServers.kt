@@ -91,12 +91,15 @@ object SavedServers {
     @Synchronized fun add(ctx: Context, p: Pairing, name: String = ""): String {
         val e = ServerEntry.of(p, name)
         TokenStore.write(ctx, tokenFile(e.id), p.token)
+        // Maybe someone else's key for the same server: the home screen shows nothing of before (widget/WidgetStore.kt).
+        dev.taskdesk.mobile.widget.WidgetStore.drop(ctx, e.id)
         val list = list(ctx)
         val i = list.indexOfFirst { it.id == e.id }
         // The shared rule keeps the order and an old name; the rest of the entry (address, port, network) is the new one.
         val names = Servers.upsert(list.map { it.saved }, e.saved)
         val next = if (i < 0) list + e else list.toMutableList().also { it[i] = e.copy(name = names[i].name) }
         save(ctx, next, current(ctx))
+        runCatching { dev.taskdesk.mobile.widget.DreamshiftWidget.redraw(ctx) }
         return e.id
     }
 
@@ -121,6 +124,9 @@ object SavedServers {
         val list = list(ctx).filter { it.id != id }
         save(ctx, list, current(ctx).takeIf { it != id })
         if (list.isEmpty()) TokenStore.clearKey()
+        // What the home screen kept of it goes, and a widget there says so at once.
+        dev.taskdesk.mobile.widget.WidgetStore.drop(ctx, id)
+        runCatching { dev.taskdesk.mobile.widget.DreamshiftWidget.redraw(ctx) }
     }
 
     private fun save(ctx: Context, list: List<ServerEntry>, current: String?) {

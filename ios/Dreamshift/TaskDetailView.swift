@@ -2065,6 +2065,7 @@ struct TaskChat: View {
                 if ["risky-setup", "hard-setup", "block-setup"].contains(o.reply ?? "") {
                     showResidentialIp = true
                 }
+                if o.reply == "widget-yes" { Task { await st.refreshWidgets(force: true) } }
                 await load()
                 await st.refresh()
             } catch {

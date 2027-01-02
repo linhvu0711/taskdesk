@@ -44,6 +44,7 @@ import { canDo, onlyText, personName, type OwnerAction } from "./team.ts";
 import { remindAtOf } from "./when.ts";
 import { useT, whenAt } from "./i18n.ts";
 import { FIRST_EVENT } from "./keyhints.ts";
+import { WidgetProposal } from "./PhoneWidget.tsx";
 import { StackDock } from "./Stack.tsx";
 
 /** A number key (1–9) for the focused open card (App.tsx sends it). */
@@ -851,7 +852,7 @@ function RemindChips({ task, items, onRemind }: { task: Task; items: { at: strin
   );
 }
 
-const PROPOSAL_ICON: Partial<Record<NonNullable<AskEv["proposal"]>["kind"], typeof I.merge>> = { merge: I.merge, split: I.split, move: I.server, mac: I.server, bug: I.bug, takeover: I.user, teammate: I.user, "risky-login": I.warn, "hard-site": I.warn, "site-blocked": I.warn, "security-mode": I.shield };
+const PROPOSAL_ICON: Partial<Record<NonNullable<AskEv["proposal"]>["kind"], typeof I.merge>> = { merge: I.merge, split: I.split, move: I.server, mac: I.server, bug: I.bug, takeover: I.user, teammate: I.user, "risky-login": I.warn, "hard-site": I.warn, "site-blocked": I.warn, "security-mode": I.shield, widget: I.phone };
 
 /** "Dreamshift suggests", in the decision look: the tag (suggests, warns, a handover), the question and its first
  *  line of context, then every choice as a row with its key 1–9 (proposalButtons in dock.ts), the main one first. */
@@ -891,7 +892,7 @@ function DockProposal({ p, ask }: { p: DockProps; ask: AskEv }) {
   // A bug offer, a handover and a warning say what it means in their first line of context; Server Security's three
   // choices (server/securityguard.ts proposeGuardMode) say what each one does, in full.
   // A teammate's held message shows all of what they sent.
-  const full = ask.proposal?.kind === "security-mode" || ask.proposal?.kind === "teammate";
+  const full = ask.proposal?.kind === "security-mode" || ask.proposal?.kind === "teammate" || ask.proposal?.kind === "widget";
   const why = (ask.proposal?.kind === "bug" || ask.proposal?.kind === "takeover" || warns) && ask.context ? ask.context.split("\n\n")[0] : "";
   const tag = ask.proposal?.kind === "takeover" ? tr("Handover from {name}", { name: personName(ask.proposal.from) }) : ask.proposal?.kind === "teammate" ? tr("Message from {name}", { name: personName(ask.proposal.from) }) : warns ? tr("Dreamshift warns") : tr("Dreamshift suggests");
   return (
@@ -900,6 +901,7 @@ function DockProposal({ p, ask }: { p: DockProps; ask: AskEv }) {
         <CardTag icon={<Icon />} text={tag} tone={warns ? "warn" : "info"} />
         <Md text={ask.question} className="dock-q" card heading />
         {why && <p className="dock-suggest-why full">{why}</p>}
+        {ask.proposal?.kind === "widget" && ask.proposal.widget && <WidgetProposal id={ask.proposal.widget} version={ask.proposal.version ?? 1} />}
         {full && ask.context && <Md text={ask.context} className="dock-suggest-md" card />}
         {ask.commands.length > 0 && (
           <div className="dock-suggest-cmd">

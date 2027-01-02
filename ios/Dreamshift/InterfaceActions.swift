@@ -179,6 +179,7 @@ enum InterfaceActions {
         "proposal.teammate",
         "proposal.bug",
         "proposal.tick",
+        "proposal.widget",
         "proposal.home-ip",
         "approval.deny-card",
         "approval.deny",

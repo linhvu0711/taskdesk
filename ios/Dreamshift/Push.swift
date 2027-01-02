@@ -21,6 +21,13 @@ final class Push: NSObject, ObservableObject {
     @Published var openMac = false
     /// A tap on a to-do reminder: open the To-dos list.
     @Published var openTodos = false
+    /// A tapped home screen widget: "chats", "bots" or "scheduled" (TaskListView opens it).
+    @Published var openView: String?
+
+    /// Where a home screen widget leads (WidgetPlan.target): a chat, or a page of the app.
+    func openPlace(_ to: String) {
+        if to.hasPrefix("chat:") { openTask = String(to.dropFirst(5)) } else if to == "todos" { openTodos = true } else { openView = to }
+    }
     /// A priority task's card came in while the app is open (`priority: true` in the push): the list loads again at
     /// once and shows its in-app heads-up instead of the system banner (TaskListView, PriorityHeadsUp).
     @Published var priorityCard: String?
@@ -489,7 +496,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             let shown = sid.map { $0.isEmpty ? badge : PushBadges.set($0, badge) } ?? badge
             try? await UNUserNotificationCenter.current().setBadgeCount(shown)
         }
-        let loaded = await Task { @MainActor in await (Store.live ?? Store()).backgroundRefresh() }.value
+        let loaded = await Task { @MainActor in await (Store.live ?? Store()).backgroundRefresh(widgets: userInfo["widgets"] != nil) }.value
         return loaded ? .newData : (userInfo["clear"] != nil ? .newData : .noData)
     }
 

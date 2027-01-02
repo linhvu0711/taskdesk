@@ -198,6 +198,16 @@ struct TaskListView: View {
             showNew = false; showSettings = false
             tab = todosTab
         }
+        // A tapped home screen widget: the page it names.
+        .onChange(of: push.openView, initial: true) { _, to in
+            guard let to else { return }
+            push.openView = nil
+            showNew = false; showSettings = false; showLogins = false
+            selected = nil
+            if to == "bots", showBotsTab { tab = .bots; return }
+            tab = .tasks
+            section = to == "scheduled" ? .workflows : .input
+        }
         // A tapped Mac guard request: Your Mac, where Face ID decides.
         .onChange(of: push.openMac, initial: true) { _, on in
             guard on else { return }

@@ -12,7 +12,7 @@ import { clipDots } from '../shared/text/clip.ts';
 export const UNDO_MAX = 100;
 /** The data an undo step changed, for a page that holds its own copy of it: it reloads once the step was taken back
  *  (`onUndone`, `useAfterUndo` in web/useAfterUndo.ts). Pages fed by the service's live events need none. */
-export type UndoArea = "snippets" | "passwords" | "places" | "connectors" | "providers" | "favorites" | "voice" | "memory";
+export type UndoArea = "snippets" | "passwords" | "places" | "connectors" | "providers" | "favorites" | "voice" | "memory" | "widgets";
 
 export type UndoStep = {
   /** What was done, in the person's words: "Archived “Fix login”". Shown as "Undone: …" or "Can't undo: …". */

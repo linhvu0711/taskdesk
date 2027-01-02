@@ -34,6 +34,7 @@ OUT="$ROOT/ios-shots"; DATA="$(mktemp -d)"; IP="${SHOTS_IP:-127.0.0.1}"; PORT="$
 # SHOTS_ONLY=projects for the list in projects and a project's page (on the in-app demo).
 # SHOTS_ONLY=environments for Settings › Environments as a map, and its Add computer code sheet (-demoJoinCode).
 # SHOTS_ONLY=settings for the Settings tab, its Sessions and Profile pages, and Settings in dark mode.
+# SHOTS_ONLY=widgets for Settings › Widgets and an agent's widget card (on the in-app demo), light and dark.
 # SHOTS_ONLY=outbox-live for OutboxLiveUITests: a reply sent during a real outage of the server goes out exactly once.
 # SHOTS_ONLY=chat-scenarios for ChatScenarioUITests (scripts/chat-canary.scenarios.json, Phase 3).
 mkdir -p "$OUT" "$DATA/events"
@@ -843,6 +844,16 @@ if [ "${SHOTS_ONLY:-}" = german ]; then
   shot de-6-behavior 8 -demoSettings 1 -demoBehavior 1
   shot de-7-bot-tiles 10 -demoOpen demo-bot
   shot de-8-preview-new 10 -demoOpen demo-preview -previewSeenSince 0
+  kill %1 2>/dev/null || true; exit 0
+fi
+# SHOTS_ONLY=widgets: Settings › Widgets and the card of a widget an agent designed, light and dark.
+if [ "${SHOTS_ONLY:-}" = widgets ]; then
+  for look in light dark; do
+    xcrun simctl ui "$DEV" appearance "$look"
+    shot "widgets-settings-$look" 12 -demoApp 1 -demoSettings 1 -demoPage widgets
+    shot "widgets-card-$look" 12 -demoApp 1 -demoWidgetCard 1 -demoOpen t1
+  done
+  xcrun simctl ui "$DEV" appearance light
   kill %1 2>/dev/null || true; exit 0
 fi
 # SHOTS_ONLY=settings: the Settings tab, Sessions, Profile, and the Settings tab in dark mode.

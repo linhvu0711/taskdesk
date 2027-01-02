@@ -37,6 +37,7 @@ enum SettingsTree {
         Entry(id: "behavior", label: "Chats", group: "Preferences", icon: "slider.horizontal.3"), // i18n-ignore
         Entry(id: "todos", label: "To-dos", group: "Preferences", icon: "checklist"), // i18n-ignore
         Entry(id: "todo-import", label: "Import to-dos", group: "Preferences", icon: "square.and.arrow.down", parent: "todos"), // i18n-ignore
+        Entry(id: "widgets", label: "Widgets", group: "Preferences", icon: "square.on.square"), // i18n-ignore
         Entry(id: "notifications", label: "Notifications", group: "Preferences", icon: "bell"), // i18n-ignore
         Entry(id: "voice", label: "Voice", group: "Preferences", icon: "mic"), // i18n-ignore
         Entry(id: "app", label: "App", group: "Preferences", icon: "square.grid.2x2"), // i18n-ignore
@@ -132,6 +133,14 @@ enum SettingsTree {
         static let csv = "CSV file" // i18n-ignore
         static let groups = [
             Group(title: "", rows: [linear, github, csv]),
+        ]
+    }
+
+    /// Settings › Widgets (`PhoneWidgetsView`): the home screen widgets agents designed (a list, no fixed rows).
+    enum Widgets {
+        static let yours = "Your widgets" // i18n-ignore
+        static let groups = [
+            Group(title: yours, rows: []),
         ]
     }
 
@@ -495,6 +504,7 @@ enum SettingsTree {
         "behavior": Behavior.groups,
         "todos": Todos.groups,
         "todo-import": TodoImport.groups,
+        "widgets": Widgets.groups,
         "notifications": Notifications.groups,
         "voice": Voice.groups,
         "app": App.groups,

@@ -51,7 +51,7 @@ ends_with "$(plist "$info" TDPasswordsKeychainGroup)" "$bundle.passwords" && ok 
 has_line "$(plist "$info" BGTaskSchedulerPermittedIdentifiers)" dev.taskdesk.refresh && ok "background refresh: dev.taskdesk.refresh" || fail "BGTaskSchedulerPermittedIdentifiers has no dev.taskdesk.refresh"
 
 # The extensions: by their bundle id, whatever their folder is called.
-for suffix in notify autofill share; do
+for suffix in notify autofill share widgets; do
   found=""
   for ext in "$app"/PlugIns/*.appex; do
     [ -f "$ext/Info.plist" ] || continue

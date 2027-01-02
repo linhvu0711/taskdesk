@@ -583,6 +583,7 @@ private fun proposalIcon(kind: String?): androidx.compose.ui.graphics.vector.Ima
     "teammate" -> Icons.Filled.Person
     "risky-login", "hard-site", "site-blocked" -> Glyphs.ErrorCircle
     "security-mode" -> Glyphs.Shield
+    "widget" -> Glyphs.Phone
     "merge" -> Glyphs.Merge
     "move", "mac" -> Glyphs.Server
     "bug" -> Glyphs.Bug
@@ -610,7 +611,9 @@ private fun ProposalCard(card: ChatEvent, a: CardActions) {
         // A bug offer, a handover and a warning say what it means in their first paragraph; Server Security's three
         // choices say what each one does, in full.
         // A teammate's held message: all of what they sent.
-        if (kind == "security-mode" || kind == "teammate") card.context?.takeIf { it.isNotBlank() }?.let { Markdown(it, muted = true, card = true) }
+        // A phone widget: the design as it would show, and all it reads.
+        if (kind == "widget") card.proposal?.widget?.let { WidgetProposal(it, card.proposal.version ?: 1) }
+        if (kind == "security-mode" || kind == "teammate" || kind == "widget") card.context?.takeIf { it.isNotBlank() }?.let { Markdown(it, muted = true, card = true) }
         else if (kind == "bug" || kind == "takeover" || warns) card.context?.substringBefore("\n\n")?.trim()?.takeIf { it.isNotEmpty() }?.let {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = p.inkMuted)
         }

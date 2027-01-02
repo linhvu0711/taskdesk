@@ -86,7 +86,7 @@ build() {
   "$(git rev-parse --show-toplevel)/scripts/onepassword-sdk-ios.sh"  # the 1Password SDK the app bundles
   "$(git rev-parse --show-toplevel)/scripts/mesh-ios.sh"  # the Dreamshift network (gomobile, pinned Go)
   # With push also the notification extension's Keychain group (the sealing key, ios/Dreamshift/PushSeal.swift).
-  TASKDESK_TEAM="$TEAM" TASKDESK_ENTITLEMENTS="$1" TASKDESK_NOTIFY_ENTITLEMENTS="${1:+DreamshiftNotify/DreamshiftNotify.entitlements}" TASKDESK_AUTOFILL_ENTITLEMENTS="${1:+DreamshiftAutoFill/DreamshiftAutoFill.entitlements}" TASKDESK_SHARE_ENTITLEMENTS="${1:+DreamshiftShare/DreamshiftShare.entitlements}" xcodegen generate --quiet
+  TASKDESK_TEAM="$TEAM" TASKDESK_ENTITLEMENTS="$1" TASKDESK_NOTIFY_ENTITLEMENTS="${1:+DreamshiftNotify/DreamshiftNotify.entitlements}" TASKDESK_AUTOFILL_ENTITLEMENTS="${1:+DreamshiftAutoFill/DreamshiftAutoFill.entitlements}" TASKDESK_SHARE_ENTITLEMENTS="${1:+DreamshiftShare/DreamshiftShare.entitlements}" TASKDESK_WIDGETS_ENTITLEMENTS="${1:+DreamshiftWidgets/DreamshiftWidgets.entitlements}" xcodegen generate --quiet
   rm -rf "$APP"
   local built=0 udid
   for udid in $(printf '%s\n' "$DEVICES" | cut -f3); do

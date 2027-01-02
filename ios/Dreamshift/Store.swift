@@ -523,6 +523,8 @@ final class Store: ObservableObject {
         // What the phone keeps per server follows the switch (ServerFiles).
         if pairing?.id != p.id { ServerFiles.switched(from: pairing, to: p) }
         pairing = p
+        // The home screen never keeps another server's or person's widgets.
+        leaveWidgets()
         wipe()
         reportedTimeZone = nil
         if offline { offline = false }
@@ -533,6 +535,7 @@ final class Store: ObservableObject {
         // wait for their own server, PwShared.queue, and the app sends them).
         if !p.isDemo { PwShared.switchPage(to: p.id) }
         if !p.isDemo, let api { Task { await PwShared.refreshQuietly(api, force: true) } }
+        Task { await refreshWidgets(force: true) }
         // The push stream reads the new server (LiveStream.swift).
         if timer != nil { stream.restart(api) }
         // The first real server is the moment to ask for notifications (once; iOS keeps the answer), then register.
@@ -637,6 +640,7 @@ final class Store: ObservableObject {
             ApprovalCenter.shared.stop()
             ApprovalCenter.shared.reset()
             pairing = nil
+            leaveWidgets()
             stream.stop()
             wipe()
             if keepData { ServerFiles.stash(id) } else { ServerFiles.clearLive(); ServerFiles.dropAll() }
@@ -859,11 +863,13 @@ final class Store: ObservableObject {
     /// A wake-up in the background (a notification, a silent push, iOS's background refresh): the newest list into
     /// the app and its cache, so the app opens on a current list. Ends the Dreamshift network again when the app is
     /// still in the background.
-    func backgroundRefresh() async -> Bool {
+    /// `widgets`: a silent push said that the home screen's widgets changed (server/phonewidgetpush.ts).
+    func backgroundRefresh(widgets: Bool = false) async -> Bool {
         PwShared.purgeGrant()
         guard let p = pairing, !p.isDemo else { return false }
         let ok = await refresh()
         if let api { await PwShared.refreshQuietly(api) }
+        await refreshWidgets(force: widgets)
         if UIApplication.shared.applicationState == .background { MeshNet.stop() }
         return ok
     }
@@ -883,6 +889,7 @@ final class Store: ObservableObject {
     /// After the app opens: try again fast until the list is in, so an old list never stays (the timer polls every 4 s).
     private func refreshAfterOpen() async {
         if let api { Task { await PwShared.refreshQuietly(api) } }
+        Task { await refreshWidgets(force: true) }
         for wait in [0.0, 1, 2, 3] {
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             guard updating else { return } // a poll got the list already

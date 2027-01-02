@@ -48,6 +48,8 @@ class DreamshiftApp : Application() {
         androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
             override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
                 MeshNode.setForeground(true, Pairing.load(this@DreamshiftApp)?.mesh)
+                // The home screen's widgets take the newest data while the app has its connection.
+                dev.taskdesk.mobile.widget.WidgetSync.soon(this@DreamshiftApp)
             }
             override fun onStop(owner: androidx.lifecycle.LifecycleOwner) = MeshNode.setForeground(false, null)
         })

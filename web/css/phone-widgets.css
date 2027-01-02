@@ -1,0 +1,11 @@
+/* Phone widgets (web/PhoneWidget.tsx): each scene in the shape the phone gives it. */
+.pw-sizes { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px 0; min-width: 0; }
+.pw-stage { display: flex; justify-content: center; align-items: center; width: 100%; min-height: 160px; }
+.pw-scene { display: block; max-width: 100%; height: auto; color: var(--ink); }
+.pw-small, .pw-medium, .pw-large { border-radius: 24px; box-shadow: var(--shadow-card); } /* design-lint: allow the phone's own widget corner */
+.pw-small, .pw-skel { width: 160px; }
+.pw-medium, .pw-large { width: 340px; }
+.pw-circle { width: 72px; border-radius: 50%; background: var(--surface); }
+.pw-bar { width: 160px; border-radius: 12px; background: var(--surface); } /* design-lint: allow the phone's own lock screen corner */
+.pw-skel { height: 160px; border-radius: 24px; } /* design-lint: allow the phone's own widget corner */
+.pw-text { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.2; overflow-wrap: anywhere; white-space: pre-line; }

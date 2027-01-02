@@ -1530,6 +1530,10 @@ class MainActivity : ComponentActivity() {
             // Settings › Environments (the map; for screenshots too). The old pages Network, Updates and system and the
             // phone app's page land here too (their blocks are on Environments now).
             "devices", "places", "network", "general", "server", "phone" -> { store.setTab(Store.Tab.SETTINGS); subpage.value = "devices" }
+            // A home screen widget's tap (widget/PhoneWidgets.kt target): a list of the app.
+            "list-chats" -> { store.open(null); store.setTab(Store.Tab.TASKS); store.setSegment(Segment.ACTIVE) }
+            "list-scheduled" -> { store.open(null); store.setTab(Store.Tab.TASKS); store.setSegment(Segment.FLOWS) }
+            "list-bots" -> { store.open(null); store.setTab(Store.Tab.BOTS) }
             // Any other page of Settings by its spec id (an old one opens where its rows are now, SettingsTree.moved).
             else -> page?.takeIf { id -> id == SettingsTree.profile.id || SettingsTree.pages.containsKey(SettingsTree.moved[id] ?: id) }?.let { id ->
                 store.setTab(Store.Tab.SETTINGS); dev.taskdesk.mobile.ui.SettingsNav.page = id

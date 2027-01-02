@@ -16,7 +16,7 @@ const xml = body => `<?xml version="1.0" encoding="UTF-8"?>
 const str = (k, v) => `<key>${k}</key><string>${v}</string>`
 const arr = (k, vs) => `<key>${k}</key><array>${vs.map(v => `<string>${v}</string>`).join('')}</array>`
 
-// An archive like xcodebuild's, with the app and its three extensions; `o` changes one part.
+// An archive like xcodebuild's, with the app and its four extensions; `o` changes one part.
 function archive(o = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'ios-archive-'))
   const app = path.join(dir, 'Products/Applications/Dreamshift.app')
@@ -31,7 +31,7 @@ function archive(o = {}) {
     str('TDShareGroup', `group.${id}`),
     arr('BGTaskSchedulerPermittedIdentifiers', ['dev.taskdesk.refresh']),
   ].join('')))
-  for (const [folder, suffix] of [['DreamshiftNotify', 'notify'], ['DreamshiftAutoFill', 'autofill'], ['DreamshiftShare', 'share']]) {
+  for (const [folder, suffix] of [['DreamshiftNotify', 'notify'], ['DreamshiftAutoFill', 'autofill'], ['DreamshiftShare', 'share'], ['DreamshiftWidgets', 'widgets']]) {
     if (o.without === suffix) continue
     const ext = path.join(app, 'PlugIns', `${folder}.appex`)
     mkdirSync(ext)

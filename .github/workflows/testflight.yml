@@ -134,7 +134,7 @@ jobs:
       - name: Project file
         working-directory: ios
         run: |
-          TASKDESK_TEAM="$TEAM" TASKDESK_BUNDLE_ID="$BUNDLE_ID" TASKDESK_ENTITLEMENTS=Dreamshift/Dreamshift.entitlements TASKDESK_NOTIFY_ENTITLEMENTS=DreamshiftNotify/DreamshiftNotify.entitlements TASKDESK_AUTOFILL_ENTITLEMENTS=DreamshiftAutoFill/DreamshiftAutoFill.entitlements TASKDESK_SHARE_ENTITLEMENTS=DreamshiftShare/DreamshiftShare.entitlements xcodegen generate --quiet
+          TASKDESK_TEAM="$TEAM" TASKDESK_BUNDLE_ID="$BUNDLE_ID" TASKDESK_ENTITLEMENTS=Dreamshift/Dreamshift.entitlements TASKDESK_NOTIFY_ENTITLEMENTS=DreamshiftNotify/DreamshiftNotify.entitlements TASKDESK_AUTOFILL_ENTITLEMENTS=DreamshiftAutoFill/DreamshiftAutoFill.entitlements TASKDESK_SHARE_ENTITLEMENTS=DreamshiftShare/DreamshiftShare.entitlements TASKDESK_WIDGETS_ENTITLEMENTS=DreamshiftWidgets/DreamshiftWidgets.entitlements xcodegen generate --quiet
       - name: Signing identity
         if: ${{ !inputs.dry_run }}
         # The CI identity in a temporary keychain, so the archive below signs with it and makes no new certificate.

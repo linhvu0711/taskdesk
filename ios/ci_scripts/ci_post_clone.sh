@@ -14,7 +14,7 @@ brew install xcodegen >/dev/null
 TEAM="${TASKDESK_TEAM:-${CI_TEAM_ID:-}}"
 BUNDLE="${TASKDESK_BUNDLE_ID:-${CI_BUNDLE_ID:-}}"
 if [ -z "$TEAM" ] || [ -z "$BUNDLE" ]; then echo "Set TASKDESK_TEAM and TASKDESK_BUNDLE_ID in the Xcode Cloud workflow's environment." >&2; exit 1; fi
-TASKDESK_TEAM="$TEAM" TASKDESK_BUNDLE_ID="$BUNDLE" TASKDESK_ENTITLEMENTS=Dreamshift/Dreamshift.entitlements TASKDESK_NOTIFY_ENTITLEMENTS=DreamshiftNotify/DreamshiftNotify.entitlements TASKDESK_AUTOFILL_ENTITLEMENTS=DreamshiftAutoFill/DreamshiftAutoFill.entitlements TASKDESK_SHARE_ENTITLEMENTS=DreamshiftShare/DreamshiftShare.entitlements xcodegen generate --quiet
+TASKDESK_TEAM="$TEAM" TASKDESK_BUNDLE_ID="$BUNDLE" TASKDESK_ENTITLEMENTS=Dreamshift/Dreamshift.entitlements TASKDESK_NOTIFY_ENTITLEMENTS=DreamshiftNotify/DreamshiftNotify.entitlements TASKDESK_AUTOFILL_ENTITLEMENTS=DreamshiftAutoFill/DreamshiftAutoFill.entitlements TASKDESK_SHARE_ENTITLEMENTS=DreamshiftShare/DreamshiftShare.entitlements TASKDESK_WIDGETS_ENTITLEMENTS=DreamshiftWidgets/DreamshiftWidgets.entitlements xcodegen generate --quiet
 mkdir -p Dreamshift.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
 # No packages right now; when project.yml gets one again, commit its Package.resolved next to it.
 if [ -f Package.resolved ]; then cp Package.resolved Dreamshift.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved; fi

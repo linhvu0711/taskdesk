@@ -14,7 +14,7 @@ export const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 // scripts/affected-tests.mjs picks the tests that scan them for a change of a phone app's file.
 // scans: ios/** android/**
 export const APPS = {
-  ios: { dirs: ['ios/Dreamshift', 'ios/DreamshiftShare', 'ios/DreamshiftAutoFill', 'ios/DreamshiftNotify'], ext: '.swift', dict: 'ios/Dreamshift/i18n', prefix: 'i18n-de-' },
+  ios: { dirs: ['ios/Dreamshift', 'ios/DreamshiftShare', 'ios/DreamshiftAutoFill', 'ios/DreamshiftNotify', 'ios/DreamshiftWidgets'], ext: '.swift', dict: 'ios/Dreamshift/i18n', prefix: 'i18n-de-' },
   android: { dirs: ['android/app/src/main/java'], ext: '.kt', dict: 'android/app/src/main/assets/i18n', prefix: 'de-' },
 };
 

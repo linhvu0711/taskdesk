@@ -13,7 +13,7 @@
       "refreshTasks("
     ],
     "decision": "Main interface review 2026-12-16, exc-touch / list.refresh",
-    "review": "2026-12-19 (connector catalog): the iPhone Connectors page's pull-to-refresh now reloads the catalog too; the web still reloads over its live connection without a pull gesture, Android keeps its pull refresh."
+    "review": "2027-01-02 (phone widgets): Settings › Widgets on the iPhone gains the pull gesture like the other phone lists; the web page reads its list again every minute, without a pull gesture. The connector catalog and Android keep their pull refresh."
   },
   "interface.row.swipe": {
     "on": [

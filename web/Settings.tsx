@@ -32,6 +32,7 @@ export type SettingsId =
   | "behavior"
   | "todos"
   | "todo-import"
+  | "widgets"
   | "logins"
   | "passwords"
   | "secrets"
@@ -87,6 +88,7 @@ const ICON: Record<SettingsId, keyof typeof I> = {
   behavior: "sliders",
   todos: "check",
   "todo-import": "download",
+  widgets: "phone",
   notifications: "bell",
   care: "heart",
   people: "people",

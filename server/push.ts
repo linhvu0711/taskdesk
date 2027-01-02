@@ -693,6 +693,15 @@ export async function retractTask(task: Task): Promise<number> {
   return sent;
 }
 
+/** The person's home screen widgets changed (phonewidgetpush.ts): a silent push, the app loads and redraws them. Also to a
+ *  phone with notifications off: nothing shows or sounds. */
+export async function refreshWidgets(person: string | null): Promise<number> {
+  if (!pushConfigured()) return 0;
+  let sent = 0;
+  for (const d of liveDevices().filter((x) => x.person === person)) if (await sendTo(d, { aps: { 'content-available': 1 }, widgets: 1 }, 'widgets', 'background')) sent++;
+  return sent;
+}
+
 /** A notification about the person, not a task (a broken login; a new device on their network, meshwatch.ts, with
  *  `open: null`): to their phones and browsers; a tap opens Logins (`open`), or just the app. */
 export async function notifyPerson(person: string | null, title: string, body: string, open: 'logins' | null = 'logins'): Promise<number> {

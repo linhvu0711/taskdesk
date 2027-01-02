@@ -1,4 +1,5 @@
 import { PHONE_QUERY, useMedia } from "./useMedia.ts";
+import { PhoneWidgetsPage } from "./PhoneWidget.tsx";
 import { applyWebBrand, brandBeforeKnown, brandState, parseBrandOverride, readLocalBrand, writeLocalBrand, type Brand, type BrandOverride } from "./brand.ts";
 import { BrandReveal } from "./BrandReveal.tsx";
 import { DrawerHead, FrameNav, SideBrand, SideNewChat, SideViews } from "./SideChrome.tsx";
@@ -8094,6 +8095,14 @@ export function App() {
         return <TodosSettingsPage flash={(t, o) => flash(t, o)} onImport={() => setSettings("todo-import")} inSidebar={sideShown("todos")} onSidebar={(on) => hideSideRow("todos", !on)} />;
       case "todo-import":
         return <TodoImportPage flash={(t, o) => flash(t, o)} />;
+      case "widgets":
+        return <PhoneWidgetsPage flash={(t) => flash(t)} onOpenTask={(id) => {
+              const t = tasksRef.current.find((x) => x.id === id);
+              if (!t) return;
+              leaveForTask();
+              setTab(viewFor(t, isMultiplayer() ? myId() : null));
+              setSelected(id);
+            }} />;
       case "memory":
         return <MemoryPage flash={(t) => flash(t)} />;
       case "load":

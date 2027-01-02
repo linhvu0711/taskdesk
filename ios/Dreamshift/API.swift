@@ -827,11 +827,14 @@ struct ChatEvent: Codable, Identifiable, Equatable {
         var from: String?
         var title: String?
         var brief: String?
+        /// widget: its id and the design's number (WidgetProposal draws it).
+        var widget: String?
+        var version: Int?
         var splitText: String? {
             guard kind == "split", let title, let brief else { return nil }
             return title + "\n\n" + brief
         }
-        enum CodingKeys: String, CodingKey { case kind, report, to, from, title, brief }
+        enum CodingKeys: String, CodingKey { case kind, report, to, from, title, brief, widget, version }
         init(kind: String, report: String? = nil, to: String? = nil, from: String? = nil) {
             self.kind = kind; self.report = report; self.to = to; self.from = from
         }
@@ -843,6 +846,8 @@ struct ChatEvent: Codable, Identifiable, Equatable {
             report = try? c.decodeIfPresent(String.self, forKey: .report)
             to = try? c.decodeIfPresent(String.self, forKey: .to)
             from = try? c.decodeIfPresent(String.self, forKey: .from)
+            widget = try? c.decodeIfPresent(String.self, forKey: .widget)
+            version = try? c.decodeIfPresent(Int.self, forKey: .version)
         }
     }
     /// A voice message (server voice.ts): sent at once, Dreamshift transcribes it afterwards. While `state` is "pending"

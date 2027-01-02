@@ -35,6 +35,7 @@ object SettingsTree {
         Section("behavior", "Chats", "Preferences"),
         Section("todos", "To-dos", "Preferences"),
         Section("todo-import", "Import to-dos", "Preferences", parent = "todos"),
+        Section("widgets", "Widgets", "Preferences"),
         Section("notifications", "Notifications", "Preferences"),
         Section("voice", "Voice", "Preferences"),
         Section("app", "App", "Preferences"),
@@ -477,6 +478,14 @@ object SettingsTree {
         )
     }
 
+    /** Settings › Widgets (ui/WidgetsPage.kt): the home screen widgets agents designed, each with its own rows. */
+    object Widgets {
+        const val YOURS = "Your widgets"
+        val groups = listOf(
+            Group(YOURS, emptyList()),
+        )
+    }
+
     /** Settings › Keybindings (ui/Keybindings.kt): listed while a hardware keyboard is connected (PhoneKeys.kt). */
     object Keys {
         const val HINTS = "Shortcut hints"
@@ -491,6 +500,7 @@ object SettingsTree {
         "behavior" to Behavior.groups,
         "todos" to Todos.groups,
         "todo-import" to TodoImport.groups,
+        "widgets" to Widgets.groups,
         "notifications" to Notifications.groups,
         "voice" to Voice.groups,
         "app" to App.groups,

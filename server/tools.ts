@@ -17,6 +17,7 @@ import { matches } from '../web/search.ts';
 import { isThinking } from '../web/toolitem.ts';
 import { getPlace, isMacPlace, isRemote, listPlaces } from './places.ts';
 import { fileTarget, localBrowserUrlFor, refuseSecret } from './localbrowser.ts';
+import { phoneWidgetTools } from './phonewidgettool.ts';
 import { widgetLocalBrowser } from './widgetpage.ts';
 import { createShare, deleteShare, shareDeepLink, sharePath } from './meshshare.ts';
 import { getProvider } from './providers.ts';
@@ -211,6 +212,7 @@ async function api(): Promise<Router> {
     import('./routes/memory.ts'),
     import('./routes/speech.ts'),
     import('./routes/care.ts'),
+    import('./routes/phonewidgets.ts'),
     import('./routes/computerimport.ts'),
     import('./routes/joinhandover.ts'),
     import('./routes/sessionimport.ts'),
@@ -1156,6 +1158,7 @@ function dreamshiftToolDefs(taskId: string, outcome: () => ToolOutcome): ToolDef
         return text('Shown in the chat and in the local browser next to the chat (on a phone the app offers it as "Opened in the local browser"), and kept in the page list of the local browser.');
       },
     ),
+    ...phoneWidgetTools(taskId, n),
     // A task is named once (like Claude Code's sessions): the agent may name it only while the title is still the
     // automatic one from its text; after that only the person renames it (firsttitle.ts).
     def('set_title', `Name the chat (3-5 words, at most 38 characters, so it fits the sidebar in one line) when it has no name yet. A chat is named once: when it already has one (Dreamshift names new chats by itself), this does nothing; only ${n} renames it.`, { title: z.string() }, async (args) => {

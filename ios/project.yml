@@ -21,12 +21,14 @@ settings:
     TASKDESK_NOTIFY_ENTITLEMENTS: ""
     TASKDESK_AUTOFILL_ENTITLEMENTS: ""
     TASKDESK_SHARE_ENTITLEMENTS: ""
+    TASKDESK_WIDGETS_ENTITLEMENTS: ""
     # The Keychain group the app shares with DreamshiftNotify (PushSeal.swift). Written in by xcodegen like the bundle id:
     # a build setting $(TASKDESK_BUNDLE_ID) would be the default above, not the bundle id this build has.
     TASKDESK_PUSH_GROUP: ${TASKDESK_BUNDLE_ID}.push
     # The Keychain group the app shares with DreamshiftAutoFill (PasswordShared.swift): the vaults as last seen, sealed.
     TASKDESK_PW_GROUP: ${TASKDESK_BUNDLE_ID}.passwords
-    # The App Group the app shares with DreamshiftShare (ShareInbox.swift): what another app shared, until the app takes it.
+    # The App Group the app shares with DreamshiftShare (ShareInbox.swift): what another app shared, until the app takes it;
+    # and with DreamshiftWidgets (WidgetStore.swift): what the home screen shows.
     TASKDESK_SHARE_GROUP: group.${TASKDESK_BUNDLE_ID}
 targets:
   Dreamshift:
@@ -64,6 +66,7 @@ targets:
       - target: DreamshiftNotify  # embedded: opens notifications sealed for the push relay (PushSeal.swift)
       - target: DreamshiftAutoFill  # embedded: Dreamshift as an iOS password manager (PasswordShared.swift)
       - target: DreamshiftShare  # embedded: the share sheet's Dreamshift, a new task with what was shared (ShareInbox.swift)
+      - target: DreamshiftWidgets  # embedded: the home screen widgets agents design (WidgetStore.swift)
     scheme:
       testTargets: [DreamshiftTests, DreamshiftUITests]  # DreamshiftTests: the list rules (web/view.cases.json); UITests: the card's swipes in the simulator (SHOTS_ONLY=gestures scripts/ios-shots.sh)
     settings:
@@ -102,7 +105,7 @@ targets:
         UILaunchScreen: {}
         TDPushKeychainGroup: $(AppIdentifierPrefix)$(TASKDESK_PUSH_GROUP)  # PushSeal.swift: the sealing key, shared with DreamshiftNotify
         TDPasswordsKeychainGroup: $(AppIdentifierPrefix)$(TASKDESK_PW_GROUP)  # PasswordShared.swift, shared with DreamshiftAutoFill
-        TDShareGroup: $(TASKDESK_SHARE_GROUP)  # ShareInbox.swift: the App Group shared with DreamshiftShare
+        TDShareGroup: $(TASKDESK_SHARE_GROUP)  # ShareInbox.swift: the App Group shared with DreamshiftShare and DreamshiftWidgets
         UIBackgroundModes: [remote-notification, fetch]  # silent pushes (push.ts retractTask) and notifications wake the app to load the list; fetch: BackgroundRefresh
         BGTaskSchedulerPermittedIdentifiers: [dev.taskdesk.refresh]  # BackgroundRefresh.id (DreamshiftApp.swift)
         ITSAppUsesNonExemptEncryption: false  # only HTTPS/TLS: TestFlight then asks no export-compliance question per build
@@ -220,6 +223,34 @@ targets:
               NSExtensionActivationSupportsImageWithMaxCount: 10
               NSExtensionActivationSupportsMovieWithMaxCount: 10
               NSExtensionActivationSupportsFileWithMaxCount: 10
+  DreamshiftWidgets:
+    # WidgetKit extension: the home screen (and iPhone lock screen) widgets agents design and the person approves
+    # (docs/phone-widgets.md). It draws what the app left in the App Group and never asks a server.
+    type: app-extension
+    platform: iOS
+    sources:
+      - DreamshiftWidgets
+      - Dreamshift/WidgetScene.swift  # the scenes and the view, shared with the app's previews
+      - Dreamshift/WidgetStore.swift  # the App Group's copy and the timeline
+      - Dreamshift/I18n.swift  # tr(): the app's language, read from the App Group (L10n.groupDefaults)
+      - path: Dreamshift/i18n  # the dictionaries (i18n-<lang>-*.json), copied flat into the extension's bundle like the app's
+        buildPhase: resources
+      - path: ../shared/i18n/languages.json  # the UI languages, as in the app
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ${TASKDESK_BUNDLE_ID}.widgets
+        CODE_SIGN_ENTITLEMENTS: ${TASKDESK_WIDGETS_ENTITLEMENTS}  # the App Group shared with the app; set with TASKDESK_ENTITLEMENTS
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Dreamshift
+    info:
+      path: DreamshiftWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Dreamshift
+        TDShareGroup: $(TASKDESK_SHARE_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   DreamshiftUITests:
     type: bundle.ui-testing
     platform: iOS

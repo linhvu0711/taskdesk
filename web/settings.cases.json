@@ -7,6 +7,7 @@
     { "id": "behavior", "label": "Chats", "group": "Preferences", "on": ["web", "ios", "android"] },
     { "id": "todos", "label": "To-dos", "group": "Preferences", "on": ["web", "ios", "android"] },
     { "id": "todo-import", "label": "Import to-dos", "group": "Preferences", "parent": "todos", "on": ["web", "ios", "android"] },
+    { "id": "widgets", "label": "Widgets", "group": "Preferences", "on": ["web", "ios", "android"] },
     { "id": "notifications", "label": "Notifications", "group": "Preferences", "on": ["web", "ios", "android"] },
     { "id": "voice", "label": "Voice", "group": "Preferences", "on": ["web", "ios", "android"] },
     { "id": "app", "label": "App", "group": "Preferences", "on": ["web", "ios", "android"] },
@@ -64,6 +65,7 @@
     "todo-import": [
       { "title": "", "rows": [{ "label": "Linear" }, { "label": "GitHub Issues" }, { "label": "CSV file" }] }
     ],
+    "widgets": [{ "title": "Your widgets", "rows": [] }],
     "notifications": [
       { "title": "", "rows": [
         { "label": "This browser", "on": ["web"], "why": "the browser's own notifications" },

@@ -93,6 +93,19 @@ export const UNDO_TABLE: Record<string, Entry> = {
     area: "passwords",
     inverse: (api, a) => () => api.setNoAutoSignIn(...([a[0], !a[1]] as never[])),
   },
+  // Settings › Widgets: the lock screen switch goes back; a removed widget or design is gone on the server.
+  changePhoneWidget: {
+    what: (a) => {
+      const w = (a[1] ?? {}) as { remove?: boolean; back?: boolean };
+      return w.remove ? t("Removed a widget") : w.back ? t("Went back to a widget’s design before") : t("Changed a widget’s lock screen setting");
+    },
+    area: "widgets",
+    inverse: (api, a) => {
+      const on = (a[1] as { locked?: boolean } | undefined)?.locked;
+      return typeof on === "boolean" ? () => api.changePhoneWidget(...([a[0], { locked: !on }] as never[])) : null;
+    },
+    why: () => t("Ask the agent in its chat to propose it again."),
+  },
   setFavorites: {
     what: () => t("Changed the favorite models"),
     area: "favorites",

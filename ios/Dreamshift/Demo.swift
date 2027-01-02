@@ -118,7 +118,14 @@ enum Demo {
         var projects: Obj?
         var projectArchive: [Obj] = []
 
+        /// Settings › Widgets (demo-widgets.json): the server's answer, with the lock screen designs always in it.
+        var widgets: [Obj] = []
+
         init(now: Double) {
+            if let url = Bundle.main.url(forResource: "demo-widgets", withExtension: "json"), let data = try? Data(contentsOf: url),
+               let o = (try? JSONSerialization.jsonObject(with: data)) as? Obj {
+                widgets = (o["widgets"] as? [Obj] ?? []).map { $0.merging(["asOf": now]) { _, new in new } }
+            }
             Demo.words = Demo.localize(Demo.sample ?? [:])
             let d = Demo.words
             let day0 = (now / 86_400_000).rounded(.down) * 86_400_000
@@ -186,6 +193,14 @@ enum Demo {
                 var e: Obj = ["id": id, "at": 2, "kind": "tool", "name": name, "summary": summary ?? args, "args": args]
                 if let result { e["result"] = result }
                 return e
+            }
+            // `-demoWidgetCard 1` (simulator shots, SHOTS_ONLY=widgets): an agent's widget waits for its OK in the first chat.
+            if UserDefaults.standard.bool(forKey: "demoWidgetCard"), let w = widgets.first {
+                events["t1"] = [user("w1", "Design a widget for my home screen with my next to-do."),
+                                ["id": "w2", "at": now, "kind": "ask", "question": "Add the living widget \"Today\"?",
+                                 "context": "One look tells you how much of today is left.\n\nIt reads: what its agent sends.\n\nIts agent changes the design over the day without asking again, only with the data named here.\n\nIt also has an iPhone lock screen size, which stays off until you allow it.",
+                                 "options": [["label": "Add widget", "reply": "widget-yes"], ["label": "No thanks", "reply": "widget-no"]],
+                                 "proposal": ["kind": "widget", "widget": w["id"] ?? "", "version": 1] as Obj, "links": [Any](), "commands": [Any]()]]
             }
             if UserDefaults.standard.bool(forKey: "demoTeam") { team(now) }
             // `-demoLong 1` (ScrollPerfTests, the CI's scroll measurement): a long chat of 80 rows (markdown, code,
@@ -404,6 +419,7 @@ enum Demo {
             case "/api/usage": return usage(now)
             case "/api/folders": return encode(["api", "web-app", "admin", "infra", "docs"].enumerated().map { ["path": dir + $1, "recent": $0 < 2] })
             case "/api/places": return encode([["id": "auto", "name": "Auto", "default": true], ["id": "mac", "name": "This server", "default": false, "tasks": 3, "status": ["ok": true, "memAvailableMb": 41_000, "memTotalMb": 64_000]], ["id": "laptop", "name": "Your computer", "mac": true, "default": false, "tasks": 1, "status": ["ok": true, "memAvailableMb": 9_000, "memTotalMb": 16_000]], ["id": "build", "name": "Build server", "ssh": "ci@build.example.com", "default": false, "tasks": 0, "status": ["ok": true, "memAvailableMb": 30_000, "memTotalMb": 32_000]], ["id": "old", "name": "Old box", "ssh": "me@old.example.com", "default": false, "tasks": 0, "status": ["ok": false, "error": "Not reachable"]]])
+            case "/api/phone-widgets": return encode(Self.shownWidgets(s.widgets))
             case "/api/mesh": return encode(["on": true, "devices": [["id": "1", "name": "work-laptop", "ip": "100.64.0.2", "online": true], ["id": "2", "name": "phone", "kind": "phone", "ip": "100.64.0.3", "online": false, "lastSeen": "2026-12-01T09:00:00Z"]]])
             case "/api/vault":
                 let work: Obj = ["slug": "op-work", "name": "Work", "tier": "free", "items": 48, "manager": "onepassword"]
@@ -432,10 +448,17 @@ enum Demo {
                 return encode(Self.catalogPage(q: q("q") ?? "", source: q("source") ?? "", kind: q("kind") ?? "", category: q("category") ?? "", cursor: q("cursor")))
             default:
                 if p.count == 4, p[1] == "tasks", p[3] == "events" { return encode(s.events[p[2]] ?? []) }
+                if p.count == 4, p[1] == "phone-widgets", p[3] == "preview", let w = s.widgets.first(where: { $0["id"] as? String == p[2] }) {
+                    return encode(["scenes": (w["entries"] as? [Obj])?.first?["scenes"] ?? Obj()] as [String: Any])
+                }
                 throw Failure(code: 404, message: tr("Not in the demo"))
             }
         }
         let b = (body.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? Obj) ?? [:]
+        if p.count == 3, p[1] == "phone-widgets", let i = s.widgets.firstIndex(where: { $0["id"] as? String == p[2] }) {
+            if b["remove"] as? Bool == true { s.widgets.remove(at: i) } else if let on = b["locked"] as? Bool { s.widgets[i]["locked"] = on }
+            return encode(Self.shownWidgets(s.widgets))
+        }
         switch url {
         case "/api/push", "/api/push/remove": return ok
         // Connect in the demo: added at once, nothing signs in (as the server's demo); a Dreamshift for one person
@@ -1059,6 +1082,19 @@ enum Demo {
             }
             return v
         }
+    }
+    /// As the server answers: the lock screen's designs only while the person lets them show there.
+    private static func shownWidgets(_ list: [Obj]) -> Obj {
+        ["widgets": list.map { w -> Obj in
+            guard w["locked"] as? Bool != true else { return w }
+            var out = w
+            out["entries"] = (w["entries"] as? [Obj] ?? []).map { entry -> Obj in
+                var e = entry
+                e["scenes"] = (e["scenes"] as? Obj ?? [:]).filter { !["circle", "bar"].contains($0.key) }
+                return e
+            }
+            return out
+        }]
     }
     private static func encode(_ v: Any) -> Data { (try? JSONSerialization.data(withJSONObject: v)) ?? Data("null".utf8) }
 }

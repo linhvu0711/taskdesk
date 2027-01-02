@@ -72,6 +72,11 @@ struct DreamshiftApp: App {
                     if store.pairing != nil { NetOpen.open(url.absoluteString) }
                     return
                 }
+                // A tap on a home screen widget (WidgetPlan.url): the chat or page its design names.
+                if let to = WidgetPlan.target(url) {
+                    if store.pairing != nil { Push.shared.openPlace(to) }
+                    return
+                }
                 // The share sheet's Dreamshift (DreamshiftShare): New task with what was shared.
                 if url.scheme?.lowercased() == "taskdesk", url.host == "share" {
                     store.takeShared(id: URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value)

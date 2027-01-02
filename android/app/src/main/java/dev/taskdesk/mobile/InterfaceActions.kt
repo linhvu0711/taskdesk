@@ -180,6 +180,7 @@ object InterfaceActions {
         "proposal.budget",
         "proposal.takeover",
         "proposal.teammate",
+        "proposal.widget",
         "proposal.bug",
         "proposal.tick",
         "proposal.home-ip",

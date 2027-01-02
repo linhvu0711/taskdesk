@@ -849,6 +849,7 @@ struct SuggestBar: View {
         case "teammate": return "person.crop.circle"
         case "risky-login", "hard-site", "site-blocked": return "exclamationmark.triangle"
         case "security-mode": return "checkmark.shield"
+        case "widget": return "square.on.square"
         default: return "desktopcomputer"
         }
     }
@@ -874,7 +875,11 @@ struct SuggestBar: View {
         // Server Security's three choices (server/securityguard.ts proposeGuardMode) say what each one does, in full; a
         // bug offer, a handover and a warning say what it means in their first paragraph.
         // A teammate's held message: all of what they sent.
-        if kind == "security-mode" || kind == "teammate", let c = event.context, !c.isEmpty {
+        if kind == "widget", let id = event.proposal?.widget {
+            WidgetProposal(id: id, version: event.proposal?.version ?? 1)
+        }
+        // A widget's card names everything it reads.
+        if ["security-mode", "teammate", "widget"].contains(kind), let c = event.context, !c.isEmpty {
             Markdown(text: c, card: true).font(.subheadline).foregroundStyle(Palette.inkMuted)
         } else if kind == "bug" || kind == "takeover" || warns, let c = event.context, !c.isEmpty {
             Text(c.components(separatedBy: "\n\n").first ?? c).font(.subheadline).foregroundStyle(Palette.inkMuted)
@@ -968,6 +973,9 @@ struct SuggestBar: View {
         }
         if event.proposal?.kind == "teammate" {
             return event.options?[safe: i]?.reply == Takeover.teammateAllow ? tr("Allowed") : tr("Declined")
+        }
+        if event.proposal?.kind == "widget" {
+            return event.options?[safe: i]?.reply == "widget-yes" ? tr("Widget added") : tr("Said no")
         }
         guard i == 0 else { return tr("Sent: {label}", ["label": event.options?[safe: i]?.label ?? ""]) }
         switch event.proposal?.kind {

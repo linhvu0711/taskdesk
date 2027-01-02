@@ -6,6 +6,7 @@
     { "name": "To-dos", "url": "#/settings/todos", "section": "todos", "page": "todos" },
     { "name": "Import to-dos, a page inside To-dos", "url": "#/settings/todo-import", "section": "todo-import", "page": "todo-import" },
     { "name": "Notifications", "url": "#/settings/notifications", "section": "notifications", "page": "notifications" },
+    { "name": "Widgets", "url": "#/settings/widgets", "section": "widgets", "page": "widgets" },
     { "name": "Voice", "url": "#/settings/voice", "section": "voice", "page": "voice" },
     { "name": "App", "url": "#/settings/app", "section": "app", "page": "app" },
     { "name": "Keybindings", "url": "#/settings/keybindings", "section": "keybindings", "page": "keybindings" },

@@ -129,6 +129,9 @@ import { allMeshNodes, meshConfig, notAPersonText } from './mesh.ts';
 import * as publishRoutes from './routes/publish.ts';
 import * as memoryRoutes from './routes/memory.ts';
 import * as careRoutes from './routes/care.ts';
+import * as phoneWidgetRoutes from './routes/phonewidgets.ts';
+import { watchWidgets } from './phonewidgetpush.ts';
+import { forgetPerson as forgetWidgets } from './phonewidgets.ts';
 import * as sessionImportRoutes from './routes/sessionimport.ts';
 import * as computerImportRoutes from './routes/computerimport.ts';
 import * as joinHandoverRoutes from './routes/joinhandover.ts';
@@ -172,7 +175,7 @@ if (SOCKET && (await probeSocket(SOCKET)) === 'live') {
 }
 
 const router = new Router();
-for (const m of [publishRoutes, devServerRoutes, tasks, system, speechRoutes, media, accounts, places, clipboardRoutes, settings, mac, connectorCatalogRoutes, connectors, logins, browser, agents, notify, mobilePair, siteLogins, passwordRoutes, todosRoutes, soundRoutes, inboxSendRoutes, inboxRoutes, snippetRoutes, issuesRoutes, whatsappRoutes, channelRoutes, usageRoutes, botRoutes, setupRoutes, updateRoutes, errorRoutes, peopleAdminRoutes, reportRoutes, meshRoutes, memoryRoutes, careRoutes, computerImportRoutes, joinHandoverRoutes, webhookRoutes, sessionImportRoutes, secretRoutes, approvalRoutes]) m.register(router);
+for (const m of [publishRoutes, devServerRoutes, tasks, system, speechRoutes, media, accounts, places, clipboardRoutes, settings, mac, connectorCatalogRoutes, connectors, logins, browser, agents, notify, mobilePair, siteLogins, passwordRoutes, todosRoutes, soundRoutes, inboxSendRoutes, inboxRoutes, snippetRoutes, issuesRoutes, whatsappRoutes, channelRoutes, usageRoutes, botRoutes, setupRoutes, updateRoutes, errorRoutes, peopleAdminRoutes, reportRoutes, meshRoutes, memoryRoutes, careRoutes, phoneWidgetRoutes, computerImportRoutes, joinHandoverRoutes, webhookRoutes, sessionImportRoutes, secretRoutes, approvalRoutes]) m.register(router);
 
 /** Server-wide changes that are the admin's in multiplayer (in route modules that do not check it themselves). */
 const adminOnly = (method: string, parts: string[]) => parts[1] === 'places' && method !== 'GET';
@@ -577,6 +580,7 @@ onPersonRemoved((id) => {
   endShareConnections({ person: id });
   killPersonTerminals(id);
   dropInvited(id);
+  forgetWidgets(id);
 });
 /** Each person's upgraded connections, so that removing them from the server ends them all (onPersonRemoved). */
 const personSockets = new Map<string, Set<import('node:stream').Duplex>>();
@@ -958,6 +962,7 @@ const onListening = () => {
   if (!DEMO) setTimeout(() => void nameJobs().catch(() => {}), 30_000).unref();
   // Issues follow their tasks (issues.ts): title, Done on Archive, the Bots' companies as groups.
   watchTasks();
+  watchWidgets();
   watchTaskApprovals();
   watchDevServers();
   // To-do reminders (todos.ts): a push to the person's phones and a note in the open apps.

@@ -121,6 +121,10 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "todo-import", label: "Columns", words: "csv columns fields mapping" }, // i18n-ignore
   { section: "todo-import", label: "First rows", words: "csv preview rows" }, // i18n-ignore
   { section: "todo-import", label: "Last runs", words: "import history runs last" }, // i18n-ignore
+  { section: "widgets", label: "Widgets", words: "widget home screen lock screen phone iphone ipad android design" }, // i18n-ignore
+  { section: "widgets", label: "Your widgets", words: "widget home screen remove lock screen design before" }, // i18n-ignore
+  { section: "widgets", label: "Show on the iPhone’s lock screen", group: "Your widgets", words: "widget lock screen private iphone" }, // i18n-ignore
+  { section: "widgets", label: "Design", group: "Your widgets", words: "widget design before back remove chat" }, // i18n-ignore
   // Voice
   { section: "voice", label: "Voice", words: "dictation voice speech to text transcription dictation whisper parakeet model mic" }, // i18n-ignore
   { section: "voice", label: "Voice input", words: "mic microphone dictation speech voice messages transcribe fn" }, // i18n-ignore

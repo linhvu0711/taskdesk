@@ -1,0 +1,3 @@
+/* The words iOS itself shows under "Edit Widget" (AppIntents reads them from here, not from tr()). */
+"Choose a widget" = "Elegir un widget";
+"Widget" = "Widget";

@@ -197,6 +197,9 @@ data class TaskItem(
     val from: kotlinx.serialization.json.JsonElement? = null,
     val title: String? = null,
     val brief: String? = null,
+    /** kind "widget": the phone widget and the design's number (ui/WidgetsPage.kt WidgetProposal). */
+    val widget: String? = null,
+    val version: Int? = null,
 ) {
     val splitText: String? get() = if (kind == "split" && title != null && brief != null) "$title\n\n$brief" else null
     val reportId: String? get() = (report as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content

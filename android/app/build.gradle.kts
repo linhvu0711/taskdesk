@@ -71,6 +71,8 @@ android {
     }
     // The shared list rule's cases (web/view.cases.json) for ViewRuleTest.
     sourceSets["test"].resources.srcDir("../../web")
+    // web/fonts would hide Robolectric's own fonts/ folder, and tests that really draw (HomeWidgetTest) need that one.
+    sourceSets["test"].resources.exclude("fonts/**")
     // The chat's item and feed cases (shared/items, shared/feed: toolargs, noteitem, toolgroup, turnfold, …).
     sourceSets["test"].resources.srcDir("../../shared/items")
     sourceSets["test"].resources.srcDir("../../shared/feed")

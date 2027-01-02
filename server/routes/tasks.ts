@@ -1,3 +1,5 @@
+import { decide as decideWidget } from '../phonewidgets.ts';
+import { refreshSoon } from '../phonewidgetpush.ts';
 import { metrics } from '../goaltypes.ts';
 import { changeMetric, trackingJob } from '../botgoal.ts';
 // Tasks: the list, a new task, and everything done to one task (reply, cards, model, place, archive, terminals, …).
@@ -857,6 +859,25 @@ async function answerProposal(ctx: Ctx, task: Task, card: AskEv, choice: string,
     requestDictation();
     patchEvent(task.id, card.id, { answered: true });
     void send(task.id, `${userName()} approved: ${card.question} It runs now; wait for \`GET /api/server-dictation\` to say done (or failed) and report it in one line.`, 'continue', 'system');
+    return { status: 200, body: { ok: true } };
+  }
+  if (p.kind === 'widget') {
+    // A widget puts the owner's data on their home screen: their own tap only, never an agent's (phonewidgets.ts).
+    if (byAgent(ctx) || notOwner) return { status: 403, body: { error: 'Only the owner of this chat approves a widget, by their own click.' } };
+    const w = decideWidget(task, p.widget, p.version, choice === 'widget-yes');
+    if (!w) {
+      // The chat changed hands or the widget was removed: the card ends, so the agent can propose again.
+      patchEvent(task.id, card.id, { answered: true, closed: 'This design is gone. Ask the agent to put it up again.' });
+      return { status: 410, body: { error: 'This design is gone. Ask the agent to put it up again.' } };
+    }
+    patchEvent(task.id, card.id, { answered: true });
+    if (choice !== 'widget-yes') {
+      void send(task.id, `${userName()} said no to the widget "${w.name}". Do not propose it again unless they ask.`, 'continue', 'system');
+      return { status: 200, body: { ok: true } };
+    }
+    refreshSoon(owner, true);
+    activity(task.id, 'widget', `Widget added: ${w.name}`);
+    void send(task.id, `${userName()} approved the widget "${w.name}" (${w.id}). It is in the phone app's list now. On an iPhone they add the Dreamshift widget to the home screen once (hold the home screen, Edit, Add Widget, Dreamshift) and choose "${w.name}"; on Android, Settings > Widgets > Add to home screen. Tell them in one line if they have not done that before.${w.mode === 'living' ? ' It is a living widget: plan its scenes for today now (action "plan"), and schedule one short daily run that plans the next day.' : ''}`, 'continue', 'system');
     return { status: 200, body: { ok: true } };
   }
   if (p.kind === 'budget' || p.kind === 'level') {

@@ -621,7 +621,7 @@ struct SettingsView: View {
     @State private var showDemoAccounts = UserDefaults.standard.string(forKey: "demoAccounts") != nil
     /// Settings › Environments (the map). `-demoEnvironments 1` opens it (screenshots).
     @State private var showEnvironments = UserDefaults.standard.bool(forKey: "demoEnvironments")
-    /// `-demoPage logins|keys|computer|passwords` (simulator shots of the settings lists): opens that page at once.
+    /// `-demoPage logins|keys|computer|passwords|widgets` (simulator shots of the settings lists): opens that page at once.
     @State private var demoPage = UserDefaults.standard.string(forKey: "demoPage")
     /// Settings › Notifications. `-demoNotifications 1` opens it (screenshots).
     @State private var showNotifications = UserDefaults.standard.bool(forKey: "demoNotifications")
@@ -692,6 +692,7 @@ struct SettingsView: View {
             case "keys": SecretsView()
             case "computer": MacView()
             case "passwords": VaultView()
+            case "widgets": PhoneWidgetsView()
             default: LoginsView()
             }
         }
@@ -718,7 +719,7 @@ struct SettingsView: View {
         // one person, who sees there how it becomes a team server (caps.team; an older server: admins of a shared one).
         case "people": return (store.multiplayer ? store.me?.admin == true : store.me?.caps?.team == true) && !isDemo
         // To-dos: the person's style, groups and imports live on the server (the demo shows style and groups).
-        case "todos": return store.pairing != nil
+        case "todos", "widgets": return store.pairing != nil
         // Keys on a keyboard: only while one is connected (PhoneKeys.swift).
         case "keybindings": return keyboard.connected
         default: return true
@@ -730,6 +731,8 @@ struct SettingsView: View {
         case "behavior":
             NavigationLink { Self.destination(e.id) } label: { rowLabel(e, value: behaviorSummary) }
         case "todos":
+            NavigationLink { Self.destination(e.id) } label: { rowLabel(e) }
+        case "widgets":
             NavigationLink { Self.destination(e.id) } label: { rowLabel(e) }
         case "notifications":
             NavigationLink { Self.destination(e.id) } label: { rowLabel(e, value: Push.shared.enabled ? nil : tr("Off")) }
@@ -819,6 +822,7 @@ struct SettingsView: View {
         case "behavior": BehaviorView()
         case "todos": TodoSettingsView()
         case "todo-import": TodoImportView()
+        case "widgets": PhoneWidgetsView()
         case "notifications": NotificationsView()
         case "voice": VoiceView()
         case "app": AppView()

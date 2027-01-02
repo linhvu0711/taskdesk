@@ -447,6 +447,9 @@ export function allowed(method: string, parts: string[]): boolean {
     }
     return false;
   }
+  // Home screen widgets (routes/phonewidgets.ts): what the phone draws, a card's preview, a picture, and the person's own
+  // Remove, Back and lock screen switch. Proposing stays an agent's tool.
+  if (parts[1] === 'phone-widgets') return method === 'GET' ? parts.length === 2 || (parts.length === 4 && (parts[2] === 'picture' || parts[3] === 'preview')) : method === 'POST' && parts.length === 3;
   if (parts[1] === 'folders' && (parts.length === 2 || (parts.length === 3 && parts[2] === 'sub'))) return method === 'GET';
   // Chat details: use the same per-task permissions as the web. Files and changes require terminal rights.
   if (parts[1] === 'tasks' && parts.length === 4 && ['info', 'files', 'changes', 'linear', 'published', 'panel'].includes(parts[3])) return method === 'GET';

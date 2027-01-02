@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- As xml/phone_widget_info.xml, and kept off the lock screen (the flag exists from Android 16): it shows the person's own data.
+     The home screen widget (widget/DreamshiftWidget.kt). The system's own update every 30 minutes is the shortest it allows. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="110dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/phone_widget_words"
+    android:previewLayout="@layout/phone_widget_words"
+    android:previewImage="@mipmap/ic_launcher_dreamshift"
+    android:configure="dev.taskdesk.mobile.widget.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable"
+    android:widgetCategory="home_screen|not_keyguard" />

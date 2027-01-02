@@ -651,6 +651,16 @@ class Api(private val pairing: Pairing) {
         }
     }
 
+    /** A picture of a phone widget (`GET /api/phone-widgets/picture/<file>`, widget/WidgetStore.kt). */
+    suspend fun widgetPicture(id: String): ByteArray = away(Dispatchers.IO) {
+        require(dev.taskdesk.mobile.widget.PhoneWidgets.isPicture(id))
+        val req = Request.Builder().url(base() + "/api/phone-widgets/picture/$id").authorized().build()
+        client.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw ApiException(r.code, tr("Error {code}", "code" to r.code))
+            r.body?.bytes() ?: ByteArray(0)
+        }
+    }
+
     suspend fun removeSound(id: String) {
         send("/api/sounds/${enc(id)}", "DELETE")
     }

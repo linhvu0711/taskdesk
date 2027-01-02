@@ -227,6 +227,24 @@
         <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
         <receiver android:name=".push.NotificationActions" android:exported="false" />
+        <!-- The home screen widgets agents design (docs/phone-widgets.md). Only the system sends it updates, and the
+             launcher opens the chooser through the system, so neither takes another app's intent. -->
+        <receiver android:name=".widget.DreamshiftWidget" android:exported="false" android:label="Dreamshift">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/phone_widget_info" />
+        </receiver>
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Dreamshift">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <!-- The camera app writes a new photo here (cache/camera) before it is attached. -->
         <provider
             android:name="androidx.core.content.FileProvider"
