@@ -730,3 +730,28 @@ test('codex: Stop before the engine starts keeps the message queued for the next
     await until('no turn runs', () => !isRunning(t.id));
   }
 });
+
+test('Automatic chat: Stop while the model is picked keeps the first message queued', async () => {
+  const t = store.createTask({ prompt: '', cwd: work, model: 'opus', owner: 'sam', createdBy: { kind: 'person', person: 'sam' } });
+  store.updateTask(t.id, { route: { pick: 'pending', mode: 'economy' } });
+  const unit = unitForTask(t.id);
+  const small = () => fs.readdirSync(log).filter((f) => /^td-small-.*\.events$/.test(f));
+  const before = new Set(small());
+  const router = () => small().find((f) => !before.has(f));
+  try {
+    void send(t.id, 'do X first', 'continue', 'person', undefined, SAM);
+    await until('the router asks its small model', () => !!router());
+    stop(t.id);
+    fs.writeFileSync(path.join(log, router()!.replace('.events', '.release')), '');
+    await until('the stopped turn settled', () => !isRunning(t.id) && stoppedRows(t.id) === 1);
+    assert.equal(userEv(t.id, 'do X first')?.queued, true, 'the stopped message stays Queued');
+    void send(t.id, 'go on', 'continue', 'person', undefined, SAM);
+    await until('Claude Code read the next turn', () => allReads('claude', unit).length > 0);
+    const read = flat(allReads('claude', unit)[0]);
+    assert.ok(!read.includes('Stop was pressed') && read.endsWith('do X first go on'), read);
+  } finally {
+    if (router()) fs.writeFileSync(path.join(log, router()!.replace('.events', '.release')), '');
+    stop(t.id);
+    await until('no turn runs', () => !isRunning(t.id));
+  }
+});

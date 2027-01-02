@@ -2384,10 +2384,14 @@ async function runTurn(task0: Task, text: string, mode: Mode, by: UserBy, askId?
   // Automatic (modelroute.ts): the start pick (subscription and model) before the first turn; a person's message that
   // asks for the strong model moves a task on the fast one up (routeWish, beside the turn: it never waits for it).
   if (task.route && (task.route.pick === 'pending' || subscriptionOf(getProvider(task.provider), task.owner ?? null))) {
-    if (task.route.pick === 'pending') await routeStart(task.id, text);
-    else void routeWish(task.id, text, evIds, { person: fromPerson, explain, command: !!run.commandOnly }).catch(() => {});
+    if (task.route.pick === 'pending') {
+      // A Stop meanwhile keeps the turn's message (takeLeft); the whole one is set below.
+      if (!run.commandOnly && !toFresh) run.first = { text, evIds, keep: (parts ?? [{ text, evIds }]).map((p) => ({ ...p, note: by === 'system' })) };
+      await routeStart(task.id, text);
+    } else void routeWish(task.id, text, evIds, { person: fromPerson, explain, command: !!run.commandOnly }).catch(() => {});
     const routed = getTask(task.id);
     if (routed) task = { ...task, provider: routed.provider, model: routed.model, route: routed.route ?? null };
+    if (run.abort.signal.aborted) return void (await driveTurn(task, run, getProvider(task.provider), async () => {}));
   }
   // An answer to a card a fresh scheduled run put up goes on in that run's session (it knows the card; the task's
   // own session may be long and cold). Read before markAnswered closes the card. Several fresh runs can each have
