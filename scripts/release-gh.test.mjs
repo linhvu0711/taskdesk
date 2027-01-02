@@ -326,6 +326,11 @@ test('a master beta after a hotfix beta: the hotfix beta (release/0.4, not on ma
     [`${R}/issues?labels=chat-canary&state=open&per_page=100`]: [],
   }
   writeFileSync(fixture, JSON.stringify(fx))
+  // A commit named by hand whose tests did not run (or still run) is refused, not only warned about.
+  const untested = { ...fx, [`${R}/contents/.github/workflows/tests.yml?ref=${sha('m')}`]: { content: Buffer.from('name: Tests').toString('base64') } }
+  writeFileSync(fixture, JSON.stringify(untested))
+  await assert.rejects(planBeta({ commit: sha('m') }), /are unknown, not green/)
+  writeFileSync(fixture, JSON.stringify(fx))
   const p = await planBeta({ commit: sha('m') })
   assert.equal(p.tag, 'v0.5.0-beta.1')
   assert.equal(p.since, 'v0.4.0')
@@ -426,4 +431,18 @@ test('a commit between two PRs of a merge queue batch does not count as tested',
   }
   assert.equal(ci([...passed, mark('skipped')]), 'green')
   assert.equal(ci([...passed, mark('success')]), 'unknown')
+})
+test('a commit whose tests run after the merge needs its own green test run', () => {
+  const ci = (runs) => {
+    writeFileSync(fixture, JSON.stringify({
+      [`${R}/commits/${sha('b')}/check-runs?per_page=100`]: [...green, ...runs],
+      [`${R}/commits/${sha('b')}/pulls`]: [],
+      [`${R}/contents/.github/workflows/tests.yml?ref=${sha('b')}`]: { content: Buffer.from('name: Tests').toString('base64') },
+    }))
+    return ciOf(sha('b'))
+  }
+  const tests = (conclusion) => ({ name: 'Tests passed', status: 'completed', conclusion, started_at: hoursAgo(1) })
+  assert.equal(ci([]), 'unknown')
+  assert.equal(ci([tests('failure')]), 'red')
+  assert.equal(ci([tests('success')]), 'green')
 })

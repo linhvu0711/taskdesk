@@ -5,6 +5,8 @@
 
 /** The checks a commit on master needs (the required checks of master's branch protection). */
 export const REQUIRED_CHECKS = ['CI passed', 'Private data scan']
+/** The result of every test on a commit (.github/workflows/tests.yml, after the merge): no merge waits for it, a release does. */
+export const TESTS_CHECK = 'Tests passed'
 const LEGACY_REQUIRED_CHECKS = ['Typecheck, test, build', 'Server mode (Linux)', 'Private data scan']
 
 /** "v0.3.1-beta.2" or "0.3.1" → { major, minor, patch, beta } (beta: null for a stable version); null when not a version. */
@@ -204,6 +206,21 @@ export function ciState(own, pr = null, required = REQUIRED_CHECKS) {
   }
   if ([...mine.values()].some((r) => r.status !== 'completed')) return 'pending'
   return 'unknown'
+}
+
+/**
+ * A commit's state for a release: its CI state `ci` and, since the tests run after the merge, its own newest `Tests
+ * passed`. Only the commit's own run counts: a pull request has none. A green CI without a finished test run is
+ * 'pending' while it runs, else 'unknown' (a newer merge took its turn).
+ */
+export function withTests(ci, own) {
+  if (!isGreen(ci)) return ci
+  const runs = (own ?? []).filter((r) => r.name === TESTS_CHECK).sort((a, b) => (b.started_at ?? '').localeCompare(a.started_at ?? ''))
+  const last = runs[0]
+  if (!last) return (own ?? []).some((r) => /^(?:Tests|Server mode) \(/.test(r.name) && r.status !== 'completed') ? 'pending' : 'unknown'
+  if (last.status !== 'completed') return 'pending'
+  if (last.conclusion === 'success') return ci
+  return last.conclusion === 'failure' || last.conclusion === 'timed_out' ? 'red' : 'unknown'
 }
 export const isGreen = (state) => state === 'green' || state === 'green-pr'
 

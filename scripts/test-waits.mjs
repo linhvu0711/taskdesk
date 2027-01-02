@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BASELINE = 'scripts/test-waits-baseline.json';
 
-// The guard reads every test file: a pull request that changes one runs it (scripts/affected-tests.mjs).
+// The guard reads every test file: scripts/affected-tests.mjs picks it for a change of one.
 // scans: **/*.test.ts **/*.test.mjs **/*.test.cjs
 const TEST_DIRS = [
   { dir: 'server', re: /\.test\.ts$/ },

@@ -49,9 +49,9 @@ Each step is checked on its structure, never on wording: a card of the right kin
 expected next steps or media, a code word from the image, the file, the note or the earlier engine comes back. Rules:
 `scripts/chat-canary-lib.mjs`, tested in `scripts/chat-canary-lib.test.mjs`.
 
-## Web UI end-to-end on every PR (`scripts/chat-e2e.mjs`)
+## Web UI end-to-end after every merge (`scripts/chat-e2e.mjs`)
 
-To catch UI, card interaction, upload, media and handover regressions on every pull request without paying for live
+To catch UI, card interaction, upload, media and handover regressions on `master` after every merge without paying for live
 models, `node scripts/chat-e2e.mjs` runs the same scenario catalog (`scripts/chat-canary.scenarios.json`) against
 two deterministic fake OpenAI/Ollama servers (`scripts/chat-e2e-fakes.mjs`) through a real Dreamshift test instance
 and the real built web UI in headless Chrome (`scripts/headless.mjs`):
@@ -62,7 +62,7 @@ and the real built web UI in headless Chrome (`scripts/headless.mjs`):
 - Verification that card media `<img>` elements load cleanly (`complete && naturalWidth > 0`)
 - Mid-chat provider handover between two providers preserving the handover code word
 - ChatItem contract check, loop raw-stream diff vs fixtures, zero uncaught browser errors, and PNG screenshots of
-  every card type saved to `<out>/shots/` (uploaded as the `chat-e2e-shots` CI artifact in `.github/workflows/ci.yml`)
+  every card type saved to `<out>/shots/` (uploaded as the `chat-e2e-shots` CI artifact in `.github/workflows/tests.yml`)
 
 ## Red, green, skipped
 

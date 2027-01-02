@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
-  betaVersion, buildTags, canaryGate, canarySummary, changelogSection, ciState, compareVersions, hoursSince, isGreen, newestBeta, newestStable, nextBetaNumber,
+  betaVersion, buildTags, canaryGate, canarySummary, changelogSection, ciState, withTests, compareVersions, hoursSince, isGreen, newestBeta, newestStable, nextBetaNumber,
   mobilePlatforms, releasePlatformChoice, phoneBuildsFromNotes, chromeItems,
   desktopProblem, marketingVersionOf, notesFromCommits, parseReleaseBranch, thanksLines, versionGap, versionLabel, parseVersion, pickBuild, pickStableBeta, releaseTags, retagAfterStable, trunkTags, unreleasedEntries,
 } from './release-lib.mjs'
@@ -95,13 +95,16 @@ const checkRuns = (sha) => gh(`repos/${REPO}/commits/${sha}/check-runs?per_page=
 
 /**
  * A commit's CI state (release-lib.mjs ciState): its own checks, else the ones of the pull request it came from.
- * 'unknown' for a commit the merge queue tested only together with the pull requests behind it (ci.yml, job `inside`).
+ * 'unknown' for a commit the merge queue checked only together with the pull requests behind it (ci.yml, job `inside`).
+ * A commit that has .github/workflows/tests.yml was merged without its tests, so its own test run must be green too.
  */
 export function ciOf(sha) {
   const own = checkRuns(sha)
   if (own.some((r) => r.name === 'Tested only with the PRs behind it' && r.conclusion !== 'skipped')) return 'unknown'
   const pr = (gh(`repos/${REPO}/commits/${sha}/pulls`, { jq: '.[] | select(.merged_at != null) | {sha: .head.sha}' }) ?? [])[0]?.sha
-  return ciState(own, pr ? checkRuns(pr) : null)
+  const ci = ciState(own, pr ? checkRuns(pr) : null)
+  if (!isGreen(ci) || fileAt('.github/workflows/tests.yml', sha) === null) return ci
+  return withTests(ci, own)
 }
 
 /** The text of a file at a commit, null when it is not there. */
@@ -329,7 +332,8 @@ export async function planBeta({ commit, branch, olderDesktop = false, platforms
     if (!contains(target.sha, head.sha)) throw new Error(`${commit} is not on ${ref}.`)
     target.ci = ciOf(target.sha)
     if (target.ci === 'red') throw new Error(`The checks of ${target.sha.slice(0, 8)} failed.`)
-    if (!isGreen(target.ci)) warnings.push(`The checks of ${target.sha.slice(0, 8)} are ${target.ci}.`)
+    // The tests run after the merge: a commit named by hand gets no release before its own run is green.
+    if (!isGreen(target.ci)) throw new Error(`The checks of ${target.sha.slice(0, 8)} are ${target.ci}, not green: wait for its Tests run, run it again when a newer merge took its turn (gh run list -w tests.yml -c ${target.sha}), or name a newer commit.`)
   } else {
     target = findCandidate(tags, { desktopOnly: true, branch: ref })
     if (!target) throw new Error(`No commit with green checks and a complete desktop build among the newest on ${ref}.`)

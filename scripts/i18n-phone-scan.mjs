@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-// A pull request that changes a file of the phone apps runs the tests that scan them (scripts/affected-tests.mjs).
+// scripts/affected-tests.mjs picks the tests that scan them for a change of a phone app's file.
 // scans: ios/** android/**
 export const APPS = {
   ios: { dirs: ['ios/Dreamshift', 'ios/DreamshiftShare', 'ios/DreamshiftAutoFill', 'ios/DreamshiftNotify'], ext: '.swift', dict: 'ios/Dreamshift/i18n', prefix: 'i18n-de-' },

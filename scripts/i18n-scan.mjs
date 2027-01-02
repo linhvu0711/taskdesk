@@ -103,7 +103,7 @@ export function scanSource(file, src) {
 
 // The UI files: every .tsx and .ts of web/ but tests and the dictionaries. keymap.data.ts is data: its labels, notes and
 // groups are translated where they show (Keybindings.tsx), and web/keymap.data.test.ts checks each has German.
-// A pull request that changes one runs the tests that scan them (scripts/affected-tests.mjs).
+// scripts/affected-tests.mjs picks the tests that scan them for a change of one.
 // scans: web/*.ts web/*.tsx
 export function webFiles() {
   return readdirSync(join(root, 'web'))

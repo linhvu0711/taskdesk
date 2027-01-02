@@ -184,7 +184,7 @@ apps (web, desktop, phone) ──► service (Node) ──► Claude Agent SDK /
 Found a bug or want a feature? Open an [issue](https://github.com/dreamshiftdev/dreamshift/issues/new/choose): that is enough, the Dreamshift team fixes it. Pull requests are welcome too. In Dreamshift, Report a bug (⇧Q) › Take it to GitHub lets your agent write the issue.
 
 `TASKDESK_INSTALL_HERE=1 ./scripts/install.sh` runs your checkout, `pnpm watch` rebuilds the UI on save,
-`pnpm typecheck && pnpm test` before you commit. See [CONTRIBUTING.md](CONTRIBUTING.md). Questions and ideas:
+`pnpm typecheck` before you commit. See [CONTRIBUTING.md](CONTRIBUTING.md). Questions and ideas:
 [Discussions](https://github.com/dreamshiftdev/dreamshift/discussions) or the [Discord server](https://discord.gg/HBYMAQYcGu). Security issues: [SECURITY.md](SECURITY.md).
 
 ## License

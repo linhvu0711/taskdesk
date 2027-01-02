@@ -4,7 +4,7 @@
 
 ## How I checked it
 
-- [ ] `pnpm typecheck` and `pnpm test` pass
+- [ ] `pnpm typecheck` passes
 - [ ] Checked the issue's comments and open PRs before starting (and commented to claim it)
 - [ ] Tried it in the app (UI changes: screenshot or short video below)
 - [ ] UI changes use the shared parts and tokens (docs/design-system.md); `pnpm design:check` passes

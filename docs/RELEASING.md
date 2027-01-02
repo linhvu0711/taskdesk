@@ -334,7 +334,7 @@ tests to stable (roles, phases, lessons): [release-round.md](release-round.md). 
 
 Releases are verified in five layers so promoting a beta does not depend on one long manual pass:
 
-1. **Fast (every PR):** `pnpm test`, `pnpm typecheck`, and the Web UI chat end-to-end suite (`scripts/chat-e2e.mjs` in `ci.yml`, running `scripts/chat-canary.scenarios.json` against engine fakes through a real Dreamshift instance and headless Chrome, saving card screenshots as the `chat-e2e-shots` artifact). Flaky tests are fixed or quarantined within a day; a red `master` blocks the merge queue.
+1. **Fast:** `pnpm typecheck`, the build and a server start on every PR (`ci.yml`); every test (`pnpm test`) and the Web UI chat end-to-end suite on `master` after the merge (`tests.yml`; `scripts/chat-e2e.mjs`, running `scripts/chat-canary.scenarios.json` against engine fakes through a real Dreamshift instance and headless Chrome, saving card screenshots as the `chat-e2e-shots` artifact). Flaky tests are fixed or quarantined within a day; a red `tests.yml` run does not hold merges, but no release is made of a commit without its own green `Tests passed`.
 2. **Server smoke on every beta (automated):** fresh install of the service on a clean Ubuntu environment (install script, setup chat, first start, API health, version name matches across platforms), and an upgrade from the last stable release keeping chats, cards, to-dos, Bots, and passwords.
 3. **Desktop smoke on three OS (automated, `.github/workflows/desktop-smoke.yml`, `scripts/desktop-smoke.mjs`):** runs on macOS, Windows, and Linux runners after a promotion (`Promote` / `Desktop channel`) or by hand. Starts a real local Dreamshift server, launches the packaged app against it (`TASKDESK_SMOKE=1 TASKDESK_SMOKE_SERVICE=1`), checks that it reaches the server (service page, not the start page) and reports the expected version, checks that the release carries the Dreamshift-named download a person gets and that it is the same file the updaters use, and tests auto-update from the previous published build on all three platforms.
 4. **Phone UI & connection tests (automated):** iOS UI tests (`ios/DreamshiftUITests`: `PhoneConnectionUITests` for pairing/reopen/notification tap and `ChatScenarioUITests` rendering `scripts/chat-canary.scenarios.json` against a real test server) and Android UI tests (`ChatScenarioUiTest` rendering the same catalog through Jetpack Compose + Robolectric in `testDebugUnitTest`).
@@ -353,7 +353,7 @@ Releases are verified in five layers so promoting a beta does not depend on one 
 ## Test matrix (on the X.Y.Z beta builds)
 
 **Automated layers (must be green)**
-- [ ] Layer 1: `ci.yml` green on the beta commit (`pnpm test`, `pnpm typecheck`)
+- [ ] Layer 1: `ci.yml` and `tests.yml` green on the beta commit (`CI passed`, `Tests passed`)
 - [ ] Layer 2: server fresh-install and upgrade-from-stable smoke green
 - [ ] Layer 3: `Desktop smoke (Mac, Windows, Linux)` (`desktop-smoke.yml`) green on `desktop-beta`
 - [ ] Layer 4: iOS and Android connection tests green

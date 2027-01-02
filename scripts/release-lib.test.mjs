@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  androidBuildOf, betaVersion, buildTags, canaryGate, canarySummary, desktopBuildOf, ciState, compareVersions, iosBuildOf, isGreen, newestBeta, newestStable,
+  androidBuildOf, betaVersion, buildTags, canaryGate, canarySummary, desktopBuildOf, withTests, ciState, compareVersions, iosBuildOf, isGreen, newestBeta, newestStable,
   nextBetaNumber, nextPatch, versionAfterStable, parseVersion, pickBuild, playBuildFor, releaseChangelog, setPackageVersion, statusText, unreleasedEntries,
   marketingVersionOf, setMarketingVersion, versionLabel, versionGap, buildsLine, thanksLines, trunkTags,
   betaDownloadNotes, isOff, pickStableBeta, retagAfterStable, reviewedReleaseNotes, reviewOutcome,
@@ -135,6 +135,21 @@ test('CI state: own checks first, then the pull request it was merged from', () 
   assert.equal(ciState([], agg('success')), 'green-pr')
   assert.equal(ciState([run('CI passed', null, 'in_progress')], null), 'pending')
   assert.ok(isGreen('green') && isGreen('green-pr') && !isGreen('pending'))
+})
+
+test('a release waits for the tests that ran after the merge', () => {
+  const t = (conclusion, status = 'completed', started_at = '2027-01-04T00:00:00Z') => ({ name: 'Tests passed', status, conclusion, started_at })
+  assert.equal(withTests('green', [t('success')]), 'green')
+  assert.equal(withTests('green-pr', [t('success')]), 'green-pr')
+  assert.equal(withTests('green', [t('failure')]), 'red')
+  assert.equal(withTests('green', [t(null, 'in_progress')]), 'pending')
+  assert.equal(withTests('green', [{ name: 'Tests (1/4)', status: 'in_progress', conclusion: null }]), 'pending')
+  // A newer merge took its turn, or no run started: never counted as tested.
+  assert.equal(withTests('green', [t('cancelled')]), 'unknown')
+  assert.equal(withTests('green', []), 'unknown')
+  // A re-run that passed replaces the failed run; red CI stays red.
+  assert.equal(withTests('green', [t('failure'), t('success', 'completed', '2027-01-04T01:00:00Z')]), 'green')
+  assert.equal(withTests('red', [t('success')]), 'red')
 })
 
 const CHANGELOG = `# Changelog

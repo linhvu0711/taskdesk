@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The tests a change can affect (CI runs these on a pull request; the merge queue and master run every test).
+// The tests a change can affect (for a run by hand before a push; CI runs every test on master after the merge, tests.yml).
 // A test is affected when a changed file is one of its own imports (followed through every file it imports) or
 // is named in it or in a file it imports by its path (a cases file, a script it starts, a doc it reads). Files that
 // every test depends on (package.json, the lockfile, the test setup, this script, the CI file) select every test.
