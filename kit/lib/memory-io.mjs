@@ -1,14 +1,17 @@
 // The file side of `taskdesk memory sync` (lib/memsync.mjs): list, read and write one memory folder.
 // Only node: built-ins and the one whole-file write (writeatomic.cjs, built-ins only too), because the same source also
-// runs on the server: memsync sends this file's text, with writeatomic.cjs's text in place of its import, to
-// `node --input-type=module -e` over ssh, so the server needs no particular kit version for it.
+// runs on the server: memsync sends this file's text, with writeatomic.cjs's and the secret mask's texts in place of their
+// imports, to `node --input-type=module -e` over ssh, so the server needs no particular kit version for it.
 // Never deletes a memory file. A file it replaces is copied to the backup folder first, and it writes only when the
-// file is still the one the plan saw (sha1), so a file an agent changed in the meantime is left alone.
+// file is still the one the plan saw (sha1), so a file an agent changed in the meantime is left alone. Every earlier
+// copy of a note, here and in lib/memstore.mjs (the backup of a replaced file, the trash), is written by `oldCopy`,
+// through the one secret mask.
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { writeFileAtomic } from './writeatomic.cjs'
+import { maskSecrets } from './secretmask.mjs'
 
 /** Memory files: one folder, *.md, no dot files (writeatomic.cjs's temp files start with a dot). */
 export const MEMORY_NAME = /^[A-Za-z0-9][A-Za-z0-9._ -]*\.md$/
@@ -16,6 +19,41 @@ export const MEMORY_NAME = /^[A-Za-z0-9][A-Za-z0-9._ -]*\.md$/
 export const KEEP_BACKUPS = 30
 
 export const expandHome = d => d.replace(/^~(?=\/|$)/, os.homedir())
+
+/** Writes an earlier copy of a note: the sync's backup of a file it replaces, a copy in .trash/ (`toTrash`). Its text
+ *  goes through the one secret mask (secretmask.mjs), so no old copy keeps a key, token or password in clear, also of a
+ *  note written by hand or before a check knew its format. Every old copy is written here and nowhere else. */
+export function oldCopy(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  writeFileAtomic(file, maskSecrets(text), { mode: 0o600 })
+}
+
+/** What the trash keeps: the newest `copies`, none older than `days`, at most `perNote` copies of one note (a note the
+ *  nightly run changes every day does not push the forgotten ones out). */
+export const TRASH = { copies: 200, days: 180, perNote: 10 }
+
+function pruneTrash(dir, now = Date.now()) {
+  const items = fs.readdirSync(dir).filter((x) => /^\d+-/.test(x)).sort()
+  const old = now - TRASH.days * 24 * 3600_000
+  const ofNote = new Map()
+  for (const x of [...items].reverse()) {
+    const n = x.replace(/^\d+-/, '')
+    ofNote.set(n, (ofNote.get(n) ?? 0) + 1)
+    if (ofNote.get(n) > TRASH.perNote) fs.rmSync(path.join(dir, x), { force: true })
+  }
+  items.forEach((x, i) => {
+    if (i < items.length - TRASH.copies || Number(x.split('-')[0]) < old) fs.rmSync(path.join(dir, x), { force: true })
+  })
+}
+
+/** A copy of a note into .trash/ as `<at>-<file>` (`oldCopy`), then the trash pruned to `TRASH`. Every copy into the
+ *  trash goes through here: the store's (an earlier version, a forgotten note, the copy an import replaces) and the
+ *  sync's (a note forgotten on the other side). */
+export function toTrash(dir, file, text, at = Date.now()) {
+  const trash = path.join(dir, '.trash')
+  oldCopy(path.join(trash, `${at}-${file}`), text)
+  pruneTrash(trash, at)
+}
 const sha1 = b => crypto.createHash('sha1').update(b).digest('hex')
 
 /** The tombstones of a folder (lib/memstore.mjs): { name.md: ms it was forgotten }. */
@@ -95,11 +133,8 @@ export function writeMemory(dir, { files, backup }) {
       continue
     }
     if (current !== null) {
-      if (!backupDir) {
-        backupDir = expandHome(backup)
-        fs.mkdirSync(backupDir, { recursive: true })
-      }
-      fs.copyFileSync(p, path.join(backupDir, f.name))
+      if (!backupDir) backupDir = expandHome(backup)
+      oldCopy(path.join(backupDir, f.name), fs.readFileSync(p, 'utf8'))
     }
     writeFileAtomic(p, buf, { mode: 0o600, mtimeMs: f.mtimeMs })
     results[f.name] = 'ok'
@@ -110,7 +145,7 @@ export function writeMemory(dir, { files, backup }) {
 
 /**
  * A note forgotten on the other side (its tombstone is newer than this copy): moved to .trash here too, with a tombstone,
- * as lib/memstore.mjs's forget does. Only when it is still the file the plan saw (sha1). Returns { name: 'ok'|'changed'|'gone' }.
+ * as lib/memstore.mjs's forget does (`toTrash`: its text through the one secret mask, the trash pruned to its caps). Only when it is still the file the plan saw (sha1). Returns { name: 'ok'|'changed'|'gone' }.
  */
 export function removeMemory(dir, { names, at }) {
   dir = expandHome(dir)
@@ -133,9 +168,8 @@ export function removeMemory(dir, { names, at }) {
       results[name] = 'changed'
       continue
     }
-    const trash = path.join(dir, '.trash')
-    fs.mkdirSync(trash, { recursive: true })
-    fs.renameSync(p, path.join(trash, `${at}-${name}`))
+    toTrash(dir, name, fs.readFileSync(p, 'utf8'), at)
+    fs.rmSync(p)
     stones[name] = at
     results[name] = 'ok'
   }

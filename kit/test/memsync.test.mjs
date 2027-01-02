@@ -2,6 +2,7 @@
 // the server side also goes through a fake `ssh` that runs the command here, so the script sent to the server is
 // tested as it runs there. Run: node --test test/*.test.mjs
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -11,6 +12,7 @@ const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ckmem-')))
 process.env.HOME = root
 process.env.TASKDESK_KIT_HOME = path.join(root, '.config', 'taskdesk')
 const { mergeIndex, planSync, syncSides, localSide, remoteSide, sshRemote, Unreachable } = await import('../lib/memsync.mjs')
+const { TRASH } = await import('../lib/memory-io.mjs')
 
 const fm = (name, body) => `---\nname: ${name}\ndescription: ${name}\nmetadata:\n  type: project\n---\n\n${body}\n`
 const put = (dir, name, text, mtime) => {
@@ -157,6 +159,32 @@ test('through ssh: the script sent to the server lists, reads and writes (writea
   }
 })
 
+test('through ssh: a note forgotten on the other side goes to the trash there through the secret mask (secretmask.mjs sent along)', () => {
+  const p = pair()
+  const bin = path.join(p.base, 'bin')
+  fs.mkdirSync(bin, { recursive: true })
+  fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/bash\nwhile [ "$1" = -o ]; do shift 2; done\nshift\nexec bash -c "$*"\n', { mode: 0o755 })
+  const PATH = process.env.PATH
+  process.env.PATH = `${bin}:${PATH}`
+  try {
+    const key = 'ghp_' + 'a1B2c3D4e5F6'.repeat(3)
+    put(p.server, 'k.md', fm('k', `Deploy with ${key}`), T)
+    const server = remoteSide(sshRemote('myserver', null), p.server)
+    const expect = crypto.createHash('sha1').update(read(p.server, 'k.md')).digest('hex')
+    assert.deepEqual(server.remove([{ name: 'k.md', expect }], T + 1000), { 'k.md': 'ok' })
+    assert.ok(!has(p.server, 'k.md'))
+    assert.equal(read(path.join(p.server, '.trash'), `${T + 1000}-k.md`), fm('k', 'Deploy with [hidden]'))
+    // A file the sync replaces there: its backup copy is masked too (oldCopy, sent along like the trash's).
+    put(p.server, 'w.md', fm('w', `Token ${key}`), T)
+    const was = crypto.createHash('sha1').update(read(p.server, 'w.md')).digest('hex')
+    const res = server.write([{ name: 'w.md', content: Buffer.from(fm('w', 'new')).toString('base64'), expect: was, mtimeMs: T + 2000 }], '20261119-120002')
+    assert.deepEqual(res, { 'w.md': 'ok' })
+    assert.equal(read(path.join(root, '.claude', 'backups', 'memory-sync', '20261119-120002'), 'w.md'), fm('w', 'Token [hidden]'))
+  } finally {
+    process.env.PATH = PATH
+  }
+})
+
 test('import: a note forgotten on the server keeps its MEMORY.md line out', async () => {
   const { mergeMemoryIn } = await import('../lib/export.mjs')
   const { listMemory, readMemory } = await import('../lib/memory-io.mjs')
@@ -171,4 +199,29 @@ test('import: a note forgotten on the server keeps its MEMORY.md line out', asyn
   mergeMemoryIn(p.server, { list, files: readMemory(p.mac, Object.keys(list.files)) }, new Date(T + 5000))
   assert.equal(read(p.server, 'MEMORY.md'), '- [A](a.md) — a\n')
   assert.equal(has(p.server, 'b.md'), false)
+})
+
+test("a note the sync forgets prunes the trash to its caps: at most TRASH.perNote copies of one note", () => {
+  const p = pair()
+  const trash = path.join(p.server, '.trash')
+  for (let i = 0; i < TRASH.perNote + 2; i++) put(trash, `${T - 100_000 + i}-n.md`, fm('n', `v${i}`))
+  put(p.server, 'n.md', fm('n', 'last'), T)
+  const expect = crypto.createHash('sha1').update(read(p.server, 'n.md')).digest('hex')
+  const server = localSide(p.server, path.join(p.base, 'server-backups'))
+  assert.deepEqual(server.remove([{ name: 'n.md', expect }], T + 1000), { 'n.md': 'ok' })
+  const left = fs.readdirSync(trash).filter((x) => x.endsWith('-n.md')).sort()
+  assert.equal(left.length, TRASH.perNote)
+  assert.equal(left.at(-1), `${T + 1000}-n.md`, 'the newest copy stays')
+})
+
+test('a file the sync replaces on this side: its backup copy goes through the secret mask', () => {
+  const p = pair()
+  const key = 'ghp_' + 'a1B2c3D4e5F6'.repeat(3)
+  put(p.mac, 'w.md', fm('w', `Token ${key}`), T)
+  const expect = crypto.createHash('sha1').update(read(p.mac, 'w.md')).digest('hex')
+  const mac = localSide(p.mac, path.join(p.base, 'mac-backups'))
+  assert.deepEqual(mac.write([{ name: 'w.md', content: Buffer.from(fm('w', 'new')).toString('base64'), expect, mtimeMs: T + 1 }], '20261119-120000'), { 'w.md': 'ok' })
+  const copy = read(path.join(p.base, 'mac-backups', '20261119-120000'), 'w.md')
+  assert.equal(copy, fm('w', 'Token [hidden]'))
+  assert.equal(fs.statSync(path.join(p.base, 'mac-backups', '20261119-120000', 'w.md')).mode & 0o777, 0o600)
 })

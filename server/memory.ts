@@ -30,7 +30,7 @@ export const whoOf = (task: { owner?: string | null; incognito?: boolean }): Mem
   person: isMultiplayer() ? (task.owner ?? null) : null,
 });
 
-export type MemoryList = { dir: string; notes: NoteMeta[]; lint: Lint; trash: { name: string; at: number }[] };
+export type MemoryList = { dir: string; notes: NoteMeta[]; lint: Lint; trash: { name: string; at: number; /** the note is there: this copy is an earlier version (restore swaps them) */ earlier?: boolean }[] };
 
 /** One store operation as the person (see the file head). Errors carry the store's own words. */
 export async function memoryOp(who: MemoryWho, op: 'list', input?: Record<string, unknown>): Promise<MemoryList>;

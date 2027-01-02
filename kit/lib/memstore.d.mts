@@ -35,7 +35,7 @@ export class Store {
   save(input: SaveInput, opts?: { now?: number; tz?: string | null }): { name: string; created: boolean; updated: boolean };
   forget(name: string, opts?: { now?: number }): { name: string; forgotten: true };
   restore(name: string): { name: string; restored: true };
-  trash(): { name: string; at: number }[];
+  trash(): { name: string; at: number; earlier?: boolean }[];
   search(query: string, opts?: { limit?: number; project?: string | null }): Hit[];
   brief(opts?: { project?: string | null; budget?: number }): Brief;
   lint(opts?: { home?: string }): Lint;
