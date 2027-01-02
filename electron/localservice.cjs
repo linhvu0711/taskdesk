@@ -337,9 +337,9 @@ function start({ bundle, url, version, home, platform = process.platform, appPat
   const writeWhole = deps.writeFileAtomic || writeFileAtomic;
   const port = portOf(url);
   const helpers = {};
-  // The logins helper is a signed bundle (its keychain group binds the key to it, docs/logins.md); an older build had a
-  // plain binary.
-  for (const [k, f] of [['guard', 'taskdesk-guard'], ['logins', 'TaskdeskLogins.app/Contents/MacOS/taskdesk-logins'], ['logins', 'taskdesk-logins'], ['speech', 'taskdesk-applespeech']]) {
+  // The Touch ID helpers are bundles (macOS names its sheet by them, scripts/mac-helper-app.mjs; the logins helper's
+  // signature also binds its key to it, docs/logins.md); an older build had plain binaries.
+  for (const [k, f] of [['guard', 'TaskdeskGuard.app/Contents/MacOS/taskdesk-guard'], ['guard', 'taskdesk-guard'], ['logins', 'TaskdeskLogins.app/Contents/MacOS/taskdesk-logins'], ['logins', 'taskdesk-logins'], ['speech', 'taskdesk-applespeech']]) {
     if (helpers[k]) continue;
     const p = path.join(bundle.bin, f);
     if (platform === 'darwin' && fsx.existsSync(p)) helpers[k] = p;

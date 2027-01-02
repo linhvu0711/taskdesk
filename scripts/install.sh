@@ -137,35 +137,49 @@ else
 fi
 printf '%s\n' "$SERVICE_STAMP" > "$SERVICE_STAMP_FILE"
 
+# The Touch ID helpers are small app bundles: macOS names its sheet by the program that asks, and a bundle says
+# Dreamshift with its icon (scripts/mac-helper-app.mjs). The path of before is a link into the bundle.
+# helper_app SOURCE BUNDLE ID NAME: builds ~/.taskdesk/bin/BUNDLE and links ~/.taskdesk/bin/NAME to its executable.
+helper_app() {
+  local dir="$HOME/.taskdesk/bin" app="$HOME/.taskdesk/bin/$2"
+  mkdir -p "$dir" && rm -rf "$app.new" && mkdir -p "$app.new/Contents/MacOS" || return 1
+  if swiftc -O "$1" -o "$app.new/Contents/MacOS/$4" 2>/dev/null && "$NODE" scripts/mac-helper-app.mjs "$app.new" "$3" "$4" \
+    && codesign --force --sign - "$app.new" 2>/dev/null; then
+    rm -rf "$app" && mv "$app.new" "$app" && ln -sfn "$2/Contents/MacOS/$4" "$dir/$4.new" && mv -f "$dir/$4.new" "$dir/$4"
+  else
+    rm -rf "$app.new"
+    return 1
+  fi
+}
+helper_stamp() { cat "$1" scripts/mac-helper-app.mjs assets/Dreamshift.icns | shasum | cut -c1-40; }
+
 # 1a. Mac guard helper: the dialog that approves a request of the server here, with Touch ID (native/macguard.swift,
 # started by the service: server/macguardmac.ts). Built again only when its source changed. Without swiftc the
 # approval stays on the iPhone.
 GUARD_BIN="$HOME/.taskdesk/bin/taskdesk-guard"
-GUARD_STAMP="$(shasum native/macguard.swift | cut -c1-40)"
+GUARD_STAMP="$(helper_stamp native/macguard.swift)"
 if [ "$(cat "$GUARD_BIN.build" 2>/dev/null)" != "$GUARD_STAMP" ] || [ ! -x "$GUARD_BIN" ]; then
-  mkdir -p "$(dirname "$GUARD_BIN")"
-  if swiftc -O native/macguard.swift -o "$GUARD_BIN.new" 2>/dev/null; then
-    mv "$GUARD_BIN.new" "$GUARD_BIN"
+  if helper_app native/macguard.swift TaskdeskGuard.app dev.taskdesk.guard taskdesk-guard; then
     printf '%s\n' "$GUARD_STAMP" > "$GUARD_BIN.build"
     ok "Mac guard: Touch ID on this Mac"
   else
-    warn "Mac guard: swiftc missing (xcode-select --install); approvals stay on the iPhone"
+    warn "Mac guard: the helper was not built (swiftc missing? xcode-select --install); approvals stay on the iPhone"
   fi
 fi
 
 # 1a'. Website logins helper: this Mac's Secure Enclave key for on-request logins, approved here with Touch ID
 # (native/loginskey.swift, started by the service: server/loginsmac.ts; docs/logins.md "On the Mac"). The key itself
 # lives in ~/.taskdesk/logins-key.json and survives a rebuild (the Secure Enclave, not the binary, holds it).
+# TaskdeskLogins.app is the signed one of a release (1a''), so the one built here has a name of its own.
 LOGINS_BIN="$HOME/.taskdesk/bin/taskdesk-logins"
 LOGINS_STAMP="$(shasum native/loginskey.swift | cut -c1-40)"
-if [ "$(cat "$LOGINS_BIN.build" 2>/dev/null)" != "$LOGINS_STAMP" ] || [ ! -x "$LOGINS_BIN" ]; then
-  mkdir -p "$(dirname "$LOGINS_BIN")"
-  if swiftc -O native/loginskey.swift -o "$LOGINS_BIN.new" 2>/dev/null; then
-    mv "$LOGINS_BIN.new" "$LOGINS_BIN"
-    printf '%s\n' "$LOGINS_STAMP" > "$LOGINS_BIN.build"
+LOGINS_LOCAL_STAMP="$(helper_stamp native/loginskey.swift)"
+if [ "$(cat "$LOGINS_BIN.build" 2>/dev/null)" != "$LOGINS_LOCAL_STAMP" ] || [ ! -x "$LOGINS_BIN" ]; then
+  if helper_app native/loginskey.swift TaskdeskLoginsLocal.app dev.taskdesk.logins.local taskdesk-logins; then
+    printf '%s\n' "$LOGINS_LOCAL_STAMP" > "$LOGINS_BIN.build"
     ok "Website logins: Touch ID on this Mac"
   else
-    warn "Website logins: swiftc missing (xcode-select --install); logins on request stay on the iPhone"
+    warn "Website logins: the helper was not built (swiftc missing? xcode-select --install); logins on request stay on the iPhone"
   fi
 fi
 

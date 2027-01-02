@@ -16,7 +16,7 @@ import { createRequire } from 'node:module';
 import { slugOf } from './onepass.ts';
 import { clip } from '../shared/text/clip.ts';
 import { type Sealed, SEALED_V, aadFor, open, seal } from './sealed.ts';
-import { cardLine, loginLine, secretLine, sourceOf } from './macprompt.ts';
+import { cardLine, loginLine, secretLine, vaultList } from './macprompt.ts';
 import { homeData } from './datahome.ts';
 
 /** A sealed connector's approval on this Mac (docs/security-model.md "Connector sign-ins: the device mints the access
@@ -130,7 +130,7 @@ export async function loginsKeyForPairing(): Promise<string | null> {
   return typeof r.publicKey === 'string' ? r.publicKey : null;
 }
 
-export type LoginsAsk = { id: string; rev: number; person: string; taskTitle: string; reason: string; sites: string[]; items: { title: string; host: string; vault: string }[]; minutes: number; sealed: Record<string, Sealed>; vaultNames: Record<string, string>; managers?: Record<string, string>; kind?: 'card' | 'secret'; amount?: string; submit?: boolean; mint?: Mint };
+export type LoginsAsk = { id: string; rev: number; person: string; taskTitle: string; reason: string; sites: string[]; items: { title: string; host: string; vault: string }[]; minutes: number; sealed: Record<string, Sealed>; vaultNames: Record<string, string>; kind?: 'card' | 'secret'; amount?: string; submit?: boolean; mint?: Mint };
 export type LoginsAnswer = { id: string; rev: number; ok: boolean; tokens?: Record<string, string> };
 
 const ID = /^login_[a-f0-9]{12}$/;
@@ -162,24 +162,18 @@ export function readAsk(m: Record<string, unknown>): LoginsAsk | null {
     vaultNames[slug] = n && slugOf(n) === slug ? n : n ? `${n} (${slug})` : slug;
   }
   // Which password manager reads each vault (only for the sheet's text; a name we do not know is left out).
-  const given2 = m.managers && typeof m.managers === 'object' ? (m.managers as Record<string, unknown>) : {};
-  const managers: Record<string, string> = {};
-  for (const slug of Object.keys(sealed)) if (typeof given2[slug] === 'string' && /^[a-z]{2,20}$/.test(given2[slug] as string)) managers[slug] = given2[slug] as string;
   const items = (Array.isArray(m.items) ? m.items : []).slice(0, 20).map((i) => ({ title: str((i as { title?: unknown }).title, 120), host: str((i as { host?: unknown }).host, 253), vault: str((i as { vault?: unknown }).vault, 100) }));
-  return { id: m.id, rev: m.rev, person: m.person, taskTitle: str(m.taskTitle, 120), reason: str(m.reason, 600), sites: (Array.isArray(m.sites) ? m.sites : []).slice(0, 10).map((x) => str(x, 253)), items, minutes: Math.max(1, Math.min(1440, Number(m.minutes) || 120)), sealed, vaultNames, ...(Object.keys(managers).length ? { managers } : {}), ...(m.kind === 'secret' || mint ? { kind: 'secret' as const } : {}), ...(mint ? { mint } : {}), ...(m.kind === 'card' ? { kind: 'card' as const, submit: m.submit === true, ...(typeof m.amount === 'string' && m.amount ? { amount: str(m.amount, 40) } : {}) } : {}) };
+  return { id: m.id, rev: m.rev, person: m.person, taskTitle: str(m.taskTitle, 120), reason: str(m.reason, 600), sites: (Array.isArray(m.sites) ? m.sites : []).slice(0, 10).map((x) => str(x, 253)), items, minutes: Math.max(1, Math.min(1440, Number(m.minutes) || 120)), sealed, vaultNames, ...(m.kind === 'secret' || mint ? { kind: 'secret' as const } : {}), ...(mint ? { mint } : {}), ...(m.kind === 'card' ? { kind: 'card' as const, submit: m.submit === true, ...(typeof m.amount === 'string' && m.amount ? { amount: str(m.amount, 40) } : {}) } : {}) };
 }
 
-/** The Touch ID sheet's text (macprompt.ts): the site first, then who asks, how long, from which vault. */
+/** The Touch ID sheet's text (macprompt.ts): the site first, then one short line. */
 export function askText(a: LoginsAsk): { title: string; info: string } {
-  const source = sourceOf([...Object.entries(a.vaultNames).map(([slug, name]) => ({ name, manager: a.managers?.[slug] })), ...(a.mint ? [{ name: a.mint.name }] : [])]);
-  if (a.kind === 'card') return cardLine({ sites: a.sites, amount: a.amount, card: a.items.map((i) => i.title).join(', '), taskTitle: a.taskTitle, submit: a.submit, source });
+  const vaults = Object.values(a.vaultNames);
+  if (a.kind === 'card') return cardLine({ sites: a.sites, amount: a.amount, card: a.items.map((i) => i.title).join(', '), taskTitle: a.taskTitle, submit: a.submit, vaults });
   // A connector's sign-in or a key (connseal.ts, `taskdesk secret get`): no site, nothing typed into a page.
-  if (a.mint?.reveal) return { title: `Dreamshift: hand the ${a.mint.name} back to the server?`, info: `Every chat can then use it without asking.\n${[a.reason, source].filter(Boolean).join(' · ')}` };
-  if (a.kind === 'secret') {
-    const base = secretLine({ sites: a.sites, taskTitle: a.taskTitle, minutes: a.minutes, source });
-    return a.mint ? { title: base.title, info: `${base.info}\nThis computer refreshes the sign-in itself; the server gets only an access token that ends within an hour.` } : base;
-  }
-  return loginLine({ sites: a.sites, items: a.items, taskTitle: a.taskTitle, minutes: a.minutes, source });
+  if (a.mint?.reveal) return { title: `Dreamshift: hand the ${a.mint.name} back to the server?`, info: ['Every chat can then use it without asking.', vaultList(vaults)].filter(Boolean).join('\n') };
+  if (a.kind === 'secret') return secretLine({ sites: a.sites, taskTitle: a.taskTitle, minutes: a.minutes, vaults });
+  return loginLine({ sites: a.sites, items: a.items, taskTitle: a.taskTitle, minutes: a.minutes, vaults });
 }
 
 /** A macOS notification, so a request is seen when the dialog is behind other windows. */
@@ -309,10 +303,10 @@ export async function shareHere(m: Record<string, unknown>, phoneKey: string): P
   const req = readShare(m);
   if (!req) return { ok: false, error: 'Bad share request.' };
   if (!hasLoginsHelper()) return { ok: false, error: 'The Touch ID helper is missing on this computer.' };
-  const names = req.vaults.map((v) => `• ${v.name}`).join('\n');
+  const names = req.vaults.map((v) => v.name).join(', ');
   const input = JSON.stringify({
     title: 'Dreamshift: give your phone these vaults?',
-    info: `Your phone is linked with this computer. These vaults are only on this computer so far:\n\n${names}\n\nWith Touch ID your phone gets its own copy: it shows them, opens them with Face ID and approves their logins too. Nothing is readable on the server.`,
+    info: names,
     person: req.person,
     purpose: 'keep',
     sealed: Object.fromEntries(req.vaults.map((v) => [v.slug, v.keepMac])),

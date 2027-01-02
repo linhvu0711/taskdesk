@@ -79,6 +79,7 @@ if (args.includes('--fingerprint')) {
     'scripts/build-desktop.mjs',
     'scripts/desktop-linux.mjs',
     'scripts/desktop-mac.mjs',
+    'scripts/mac-helper-app.mjs',
     'scripts/desktop-service.mjs',
     'electron/entitlements.mac.plist',
     'shared/i18n/languages.json',

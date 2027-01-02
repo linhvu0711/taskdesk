@@ -22,7 +22,7 @@ import { aadFor, seal } from './sealed.ts';
 import { checkSigned } from './macguardsig.ts';
 import { loginsHelperPath, loginsKeyFile } from './loginsmac.ts';
 import { spawn } from 'node:child_process';
-import { cardLine, changeLine, loginLine, sourceOf } from './macprompt.ts';
+import { cardLine, changeLine, loginLine } from './macprompt.ts';
 import { homeData } from './datahome.ts';
 
 export const tokensFile = () => process.env.TASKDESK_LOGINS_TOKENS || path.join(homeData(), 'logins-tokens.json');
@@ -546,14 +546,13 @@ function confirm(title: string, info: string, onStart: (kill: () => void) => voi
 let confirmer = confirm;
 export const _setConfirm = (fn: typeof confirm) => void (confirmer = fn);
 
-/** The Touch ID sheet's text (macprompt.ts): the site first, then who asks, how long, from which vault. Item vaults
- *  are always 1Password. */
+/** The Touch ID sheet's text (macprompt.ts): the site first, then one short line. */
 export function askText(a: AskShown): { title: string; info: string } {
   if (a.kind === 'change') return changeLine({ lines: a.lines ?? [], taskTitle: a.taskTitle });
   const sites = [...new Set(a.items.flatMap((i) => i.hosts.map((h) => siteOf(h))))];
-  const source = sourceOf(a.items.map((i) => ({ name: i.vaultName, manager: 'onepassword' })));
-  if (a.kind === 'card') return cardLine({ sites, amount: a.amount ?? undefined, card: a.items.map((i) => `${i.title}${i.last4 ? ` •••• ${i.last4}` : ''}`).join(', '), taskTitle: a.taskTitle, submit: a.submit, source });
-  return loginLine({ sites, items: a.items.map((i) => ({ title: i.title, host: i.hosts[0] ?? '' })), taskTitle: a.taskTitle, minutes: a.minutes, source });
+  const vaults = a.items.map((i) => i.vaultName);
+  if (a.kind === 'card') return cardLine({ sites, amount: a.amount ?? undefined, card: a.items.map((i) => `${i.title}${i.last4 ? ` •••• ${i.last4}` : ''}`).join(', '), taskTitle: a.taskTitle, submit: a.submit, vaults });
+  return loginLine({ sites, items: a.items.map((i) => ({ title: i.title, host: i.hosts[0] ?? '' })), taskTitle: a.taskTitle, minutes: a.minutes, vaults });
 }
 
 /** Changes approved here with Touch ID, by request id: run only when the server says this approval came first

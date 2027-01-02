@@ -217,7 +217,7 @@ test("the Mac's end: one dialog at a time, a newer revision replaces it, dismiss
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(shown.length, 1, 'one dialog at a time');
   assert.equal(String(shown[0].input.title), 'Dreamshift: sign you in to mybank.de?');
-  assert.match(String(shown[0].input.info), /^Bank\nStatement · 2 h · Privat/);
+  assert.match(String(shown[0].input.info), /^Bank · Statement · 2 h · Privat/);
   assert.deepEqual(mac._state(), { queue: ['login_bbbbbbbbbbbb'], showing: 'login_aaaaaaaaaaaa' });
   // A newer revision of the shown request replaces its dialog.
   assert.ok(mac.loginsAskHere(req('login_aaaaaaaaaaaa', 2), (a) => answers.push(a)));
@@ -295,11 +295,11 @@ test('review fixes: a Mac deny wins over an iPhone approval still fetching; a re
   const ask2 = sl.macAskOf(ask('t4'))!;
   assert.deepEqual(ask2.vaultNames, { [SLUG]: VAULT });
   assert.equal(mac.readAsk({ ...ask2, vaultNames: {} }), null);
-  assert.match(mac.askText(mac.readAsk(ask2)!).info, /Privat \(auf Anfrage\) · 1Password$/);
+  assert.match(mac.askText(mac.readAsk(ask2)!).info, /Privat \(auf Anfrage\)$/);
   // A connector's key: no site to type into, so the sheet says what it is and never names the server browser.
   const keyText = mac.askText(mac.readAsk({ ...ask2, kind: 'secret', sites: ['google-work (read and write)'], reason: 'batch_modify_gmail_message_labels (thread_ids: 4 items)', minutes: 30 })!);
   assert.equal(keyText.title, 'Dreamshift: let an agent use google-work (read and write)?');
-  assert.match(keyText.info, / · 30 min · Privat \(auf Anfrage\) · 1Password$/);
+  assert.match(keyText.info, / · 30 min · Privat \(auf Anfrage\)$/);
   assert.doesNotMatch(keyText.info, /server browser|\(\w[^)]*\([^)]*\)\)/);
   // A vault renamed after its setup keeps its slug: the dialog shows the new name with the slug it really opens.
   const renamed = mac.readAsk({ ...ask2, vaultNames: { [SLUG]: 'Work' } })!;
@@ -403,7 +403,7 @@ test("a sealed connector on the Mac: one Touch ID opens its vault for this Mac's
   assert.ok(mac.loginsAskHere(ask, () => assert.fail('a plain answer'), send));
   const claim = await until('the claim', () => sent.find((m) => m.t === 'logins-claim'));
   assert.equal(claim.id, 'login_dddddddddddd');
-  assert.match(String(shown[0].info), /refreshes the sign-in itself/);
+  assert.doesNotMatch(String(shown[0].info), /\n/, 'one short line');
   assert.equal(calls.length, 0);
   assert.ok(mac.loginsMintHere({ t: 'logins-claimed', id: 'login_dddddddddddd', ok: true }, send));
   const local = await until('the answer', () => sent.find((m) => m.t === 'logins-local'));

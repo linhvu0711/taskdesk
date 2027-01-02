@@ -57,16 +57,17 @@ if confirm != nil {
 
 // A Mac request: straight to macOS's own Touch ID sheet, no window of ours first. How long one approval lasts is this
 // computer's setting (Settings › Your computer › Approve commands first › One approval lasts), named in the sheet.
-// macOS writes the sheet's frame ("“taskdesk-guard” wants to …") in the computer's language and sets all of it in bold,
-// so the first line finishes that sentence in the same language and stays short: the command and the task follow.
+// macOS writes the sheet's frame ("“Dreamshift” wants to …", the name of this helper's bundle,
+// scripts/mac-helper-app.mjs) in the computer's language and sets all of it in bold, so the first line finishes that
+// sentence in the same language and stays short: the command and the task follow.
 let choice = windows.first { $0.minutes == window } ?? windows[3]
 let german = Locale.preferredLanguages.first?.lowercased().hasPrefix("de") == true
-let hours = choice.minutes >= 60 ? "\(choice.minutes / 60) h" : "\(choice.minutes) min"
+let hours = choice.minutes >= 60 ? "\(choice.minutes / 60)\u{00A0}h" : "\(choice.minutes)\u{00A0}min"
 let summary = choice.minutes == 0
   ? (german ? "diesen Schritt auf diesem Computer ausführen" : "run this step on this computer")
-  : (german ? "für alle Aufgaben \(hours) lang Befehle auf diesem Computer ausführen" : "run commands for every task on this computer for \(hours)")
+  : (german ? "\(hours) lang Befehle auf diesem Computer ausführen, für alle Chats" : "run commands on this computer for \(hours), for every chat")
 let details = info.trimmingCharacters(in: .whitespacesAndNewlines)
-var short = details.count > 400 ? String(details.prefix(400)) + "…" : details
+var short = details.count > 1400 ? String(details.prefix(1400)) + "…" : details
 // macOS ends the sheet's text with a period of its own.
 while short.hasSuffix(".") { short.removeLast() }
 done(authenticate(short.isEmpty ? summary : "\(summary)\n\n\(short)", cancelTitle: german ? "Ablehnen" : "Deny"), choice.minutes)

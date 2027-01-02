@@ -493,7 +493,7 @@ kit/ on `master` makes a new desktop release. The Windows app does not carry it 
 the main executable `Contents/MacOS/Taskdesk`,
 ad hoc signed so it starts on the Mac that built it; `--installer` adds an unsigned `Taskdesk-<arch>.dmg` to try it). Nothing is written into the app at runtime. Signing it means
 every Mach-O file inside, also those of the service: `runtime/bin/node`, node-pty's `pty.node` and `spawn-helper`,
-sharp's `.node` and dylibs, `bin/taskdesk-guard` and `bin/taskdesk-logins` (Touch ID), and `taskdesk-net` and
+sharp's `.node` and dylibs, `bin/TaskdeskGuard.app` and `bin/TaskdeskLogins.app` (Touch ID), and `taskdesk-net` and
 `taskdesk-fn` in `Contents/Resources/app/electron`, each with `electron/entitlements.mac.plist`.
 
 **The public docs.** https://dreamshift.dev/docs/ is part of every release, with nothing to run: the website's deploy

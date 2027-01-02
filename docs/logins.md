@@ -537,7 +537,8 @@ vault that only this computer holds is named with the advice to give it to the p
 The computer's logins key can be bound to Dreamshift's own signed helper, so no other program on that computer can use
 it, also not one that runs as the same person (an agent with a shell there):
 
-- The released helper is a small app bundle, `TaskdeskLogins.app` (`scripts/desktop-mac.mjs`), signed with Dreamshift's
+- The released helper is a small app bundle, `TaskdeskLogins.app` (`scripts/desktop-mac.mjs`; named Dreamshift in its
+  Info.plist, which macOS shows in the Touch ID sheet, `scripts/mac-helper-app.mjs`), signed with Dreamshift's
   Developer ID and a Developer ID provisioning profile of the App ID `dev.taskdesk.app.logins`
   (`scripts/mac-sign.mjs` step 7, the secret `MAC_LOGINS_PROFILE_B64`). The profile grants it one keychain group,
   `TEAM.dev.taskdesk.logins` (the team is read from the profile at signing). macOS starts a program with that
@@ -587,8 +588,8 @@ Once the person paired their iPhone with their Mac (iPhone → Settings → Your
 on-request login can also be approved there, with Touch ID (or the Mac's password), whichever device answers first.
 There is no step of its own: the one pairing covers both (the older "Add this Mac" step is gone).
 
-- The key: `native/loginskey.swift` (built by `install.sh` into `~/.taskdesk/bin/taskdesk-logins`, like the Mac
-  guard's helper) makes a P-256 key in the Mac's Secure Enclave with `[.privateKeyUsage, .userPresence]`: it cannot be
+- The key: `native/loginskey.swift` (built by `install.sh` into `~/.taskdesk/bin/TaskdeskLoginsLocal.app`, with
+  `taskdesk-logins` beside it as a link to its executable, like the Mac guard's helper) makes a P-256 key in the Mac's Secure Enclave with `[.privateKeyUsage, .userPresence]`: it cannot be
   exported and every use needs Touch ID or the password. `~/.taskdesk/logins-key.json` (0600) holds only the
   Enclave's wrapped blob (useless on any other Mac) and the public key; the Mac channel's `file.read`/`file.write`
   refuse it.

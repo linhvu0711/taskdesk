@@ -490,7 +490,7 @@ test('the server cannot turn the guard off: a forged unpair is refused, and "off
   shown.length = 0;
   answer = { ok: false };
   assert.equal((await guard.setMacGuard('ann', false)).ok, false);
-  assert.match(shown[0].title, /turn the Computer guard OFF/, 'the Mac’s own text');
+  assert.match(shown[0].title, /turn the Computer guard off/, 'the Mac’s own text');
   assert.equal(mc.macGuardOf('ann')?.on, true);
   assert.equal(mac.guardInfo().on, true);
 });
@@ -567,7 +567,7 @@ test('the route: an agent never asks the computer to turn the guard off or forge
   // The person's (or the phone's) "Turn off" only asks: the computer's Touch ID decides.
   answer = { ok: false };
   assert.equal(await call('/api/mac/guard', { on: false }, person), 400);
-  assert.match(shown[0].title, /turn the Computer guard OFF/);
+  assert.match(shown[0].title, /turn the Computer guard off/);
   assert.equal(mc.macGuardOf('ann')?.on, true, 'refused on the computer: still on');
   // Turning it on may be asked by anyone of the person's; it is on already, and stays on.
   answer = { ok: true };

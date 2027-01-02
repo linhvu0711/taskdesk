@@ -145,7 +145,7 @@ func makeKey() -> Key {
   return Key(publicKey: pub, blob: k.dataRepresentation, bound: false)
 }
 
-/// Leaves the application name to the system and keeps the request details in its authentication prompt.
+/// The sheet's name and icon come from this helper's bundle (Dreamshift, scripts/mac-helper-app.mjs); this keeps the request details in its authentication prompt.
 func touchReason(_ title: String, _ info: String, fallback: String) -> String {
   var head = title.trimmingCharacters(in: .whitespacesAndNewlines)
   if head.hasPrefix("Dreamshift: ") { head = String(head.dropFirst("Dreamshift: ".count)) }

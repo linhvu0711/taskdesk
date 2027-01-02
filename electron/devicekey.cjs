@@ -147,9 +147,6 @@ function readAsk(m) {
     vaultNames[slug] = shownName(str(names[slug], 100).replace(/[\r\n]+/g, ' ').trim(), slug);
   }
   // Which password manager reads each vault (only for the dialog's text; a name we do not know is left out).
-  const givenManagers = m.managers && typeof m.managers === 'object' ? m.managers : {};
-  const managers = {};
-  for (const slug of Object.keys(sealed)) if (typeof givenManagers[slug] === 'string' && /^[a-z]{2,20}$/.test(givenManagers[slug])) managers[slug] = givenManagers[slug];
   const items = (Array.isArray(m.items) ? m.items : []).slice(0, 20).map((i) => ({ title: str(i?.title, 120), host: str(i?.host, 253), vault: str(i?.vault, 100) }));
   return {
     id: m.id,
@@ -162,16 +159,12 @@ function readAsk(m) {
     minutes: Math.max(1, Math.min(1440, Number(m.minutes) || 120)),
     sealed,
     vaultNames,
-    ...(Object.keys(managers).length ? { managers } : {}),
     ...(m.kind === 'secret' || mint ? { kind: 'secret' } : {}),
     ...(mint ? { mint: { ...mint, kids: [m.mint.keep?.kid, m.mint.moveTo?.keep?.kid].filter((k) => k !== undefined).map((k) => str(k, 40)) } } : {}),
     ...(m.kind === 'card' ? { kind: 'card', submit: m.submit === true, ...(typeof m.amount === 'string' && m.amount ? { amount: str(m.amount, 40) } : {}) } : {}),
   };
 }
 
-const MANAGERS = { onepassword: '1Password', bitwarden: 'Bitwarden', keepassxc: 'KeePassXC', taskdesk: 'Dreamshift' };
-/** "Work · 1Password": each vault once, with its password manager when known (server/macprompt.ts sourceOf). */
-const sourceOf = (vaults) => [...new Set(vaults.map((v) => [v.name, v.manager ? MANAGERS[v.manager] : undefined].filter(Boolean).join(' · ')))].join(', ');
 /** Does a login's title only repeat its site ("Salesforce" for salesforce.com)? (server/macprompt.ts repeatsSite) */
 function repeatsSite(title, hosts) {
   const t = title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -186,22 +179,24 @@ function repeatsSite(title, hosts) {
 const dot = (parts) => parts.filter((x) => x && String(x).trim()).join(' · ');
 
 /** The dialog's text: what the Mac's Touch ID sheet shows for the same request (server/macprompt.ts): the site first,
- *  then who asks, how long and from which vault in one line. */
+ *  then one short line (who asks, how long, from which vault; every vault the yes opens is named). */
 function askText(a) {
-  const source = sourceOf([...Object.entries(a.vaultNames).map(([slug, name]) => ({ name, manager: a.managers?.[slug] })), ...(a.mint ? [{ name: a.mint.name }] : [])]);
+  const vaults = [...new Set(Object.values(a.vaultNames))].join(', ');
   const sites = a.sites.join(', ');
   if (a.kind === 'card') {
     return {
-      title: a.amount ? L('Dreamshift: pay {amount} on {sites}?', { amount: a.amount, sites }) : L('Dreamshift: pay on {sites}?', { sites }),
-      info: (a.submit ? L('One payment, Dreamshift presses pay') : L('One payment, the agent presses pay')) + '\n' + dot([a.items.map((i) => i.title).join(', '), a.taskTitle, source]),
+      title: a.submit
+        ? a.amount ? L('Dreamshift: pay {amount} on {sites}?', { amount: a.amount, sites }) : L('Dreamshift: pay on {sites}?', { sites })
+        : a.amount ? L('Dreamshift: enter your card on {sites} ({amount})?', { amount: a.amount, sites }) : L('Dreamshift: enter your card on {sites}?', { sites }),
+      info: dot([a.items.map((i) => i.title).join(', '), a.taskTitle, vaults]),
     };
   }
   const time = a.minutes % 60 === 0 ? L('{n} h', { n: a.minutes / 60 }) : L('{n} min', { n: a.minutes });
   // A connector's sign-in or a key: no site, nothing typed into a page.
-  if (a.mint?.reveal) return { title: L('Dreamshift: hand the {name} back to the server?', { name: a.mint.name }), info: [L('Every chat can then use it without asking.'), dot([a.reason, source])].filter(Boolean).join('\n') };
-  if (a.kind === 'secret') return { title: L('Dreamshift: let an agent use {sites}?', { sites }), info: [dot([a.taskTitle, time, source]), a.mint ? L('This computer refreshes the sign-in itself; the server gets only an access token that ends within an hour.') : ''].filter(Boolean).join('\n') };
+  if (a.mint?.reveal) return { title: L('Dreamshift: hand the {name} back to the server?', { name: a.mint.name }), info: [L('Every chat can then use it without asking.'), vaults].filter(Boolean).join('\n') };
+  if (a.kind === 'secret') return { title: L('Dreamshift: let an agent use {sites}?', { sites }), info: dot([a.taskTitle, time, vaults]) };
   const extra = a.items.filter((i) => !repeatsSite(i.title, [...a.sites, i.host])).map((i) => i.title).join(', ');
-  return { title: L('Dreamshift: sign you in to {sites}?', { sites }), info: [extra, dot([a.taskTitle, time, source])].filter(Boolean).join('\n') };
+  return { title: L('Dreamshift: sign you in to {sites}?', { sites }), info: dot([extra, a.taskTitle, time, vaults]) };
 }
 
 function readShare(m) {
@@ -627,7 +622,7 @@ function createDevice({ platform, host, keyStore, presence, pairFile, now = () =
       const yes = await presence
         .plain({
           title: L('Dreamshift: link your phone?'),
-          info: `${L('Your phone shows a code. Click Link only when it is exactly this one:')}\n\n${code}\n\n${L('Then your phone and this computer share the vaults that ask you, and both approve.')}`,
+          info: `${L('Click Link only when your phone shows exactly this code:')}\n\n${code}`,
           button: L('Link'),
           signal: timed(300_000),
         })
@@ -665,11 +660,11 @@ function createDevice({ platform, host, keyStore, presence, pairFile, now = () =
       if (!phoneKey) return { ok: false, error: 'This computer trusts no phone key: pair the phone with it first.' };
       const req = readShare(m);
       if (!req) return { ok: false, error: 'Bad share request.' };
-      const names = req.vaults.map((v) => `• ${v.name}`).join('\n');
+      const names = req.vaults.map((v) => v.name).join(', ');
       const yes = await presence
         .confirm({
           title: L('Dreamshift: give your phone these vaults?'),
-          info: `${L('Your phone is linked with this computer. These vaults are only on this computer so far:')}\n\n${names}\n\n${L('Your phone then gets its own copy: it shows them, opens them and approves their logins too. Nothing is readable on the server.')}`,
+          info: names,
           button: L('Give'),
           signal: timed(290_000),
           need: keyStore.presence(),

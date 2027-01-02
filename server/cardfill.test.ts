@@ -234,7 +234,7 @@ test('submit only when asked and approved; a deny is final; the approval page na
   assert.equal(g.submit, true);
   const t = macEnd.askText({ id: g.id, rev: 1, person: 'alice', taskTitle: g.taskTitle, reason: g.reason, sites: g.sites, items: [{ title: g.items[0].title, host: 'portal.example.com', vault: VAULT }], minutes: g.minutes, sealed: {}, vaultNames: { [SLUG]: VAULT }, kind: 'card', amount: '$20', submit: true });
   assert.equal(t.title, 'Dreamshift: pay $20 on example.com?');
-  assert.match(t.info, /One payment, Dreamshift presses pay/);
+  assert.doesNotMatch(t.info, /\n|presses pay/, 'one short line');
   await phoneApprove(g.id);
   const r = await p;
   assert.match(r.text, /pay button was pressed/);

@@ -23,6 +23,7 @@ import { setAside } from './setaside.ts';
 import { type GrantPayload, type GuardScope, ALL_TASKS, GUARD_SCOPES, HERE_REASON, REASON_MAX, jobReason, isPairCommit, isPairNonce, pairCode, pairCommit, publicKeyOf, readGrant, readRevoke, readUnpairOf, scopeOf } from './macguardsig.ts';
 import { homeData } from './datahome.ts';
 import { actionLabel } from './macactions.ts';
+import { commandInfo } from './macprompt.ts';
 
 const FILE = process.env.TASKDESK_MAC_GUARD_FILE || path.join(homeData(), 'mac-guard.json');
 type Saved = {
@@ -209,11 +210,10 @@ export function setGuardHere(on: unknown): Promise<{ ok: boolean; error?: string
   if (guardOn(load()) === on) return Promise.resolve({ ok: true });
   if (confirmHere === helperConfirm && !hasHelper()) return Promise.resolve({ ok: false, error: 'The Touch ID helper is missing on this computer: run Dreamshift\'s install.sh there.' });
   return once(async () => {
-    const paired = !!load().key;
     const yes = await confirmHere(
       on
-        ? { title: 'Dreamshift: turn the Computer guard on?', info: `From then on, this computer runs nothing for the Dreamshift server (commands, sessions, tools) without your approval: here with Touch ID${paired ? ' or on your paired phone' : ''}.`, button: 'Turn on with Touch ID' }
-        : { title: 'Dreamshift: turn the Computer guard OFF?', info: `The Dreamshift server may then run commands, sessions and tools on this computer without asking you.${paired ? ' Your iPhone stays paired.' : ''}`, button: 'Turn off with Touch ID' },
+        ? { title: 'Dreamshift: turn the Computer guard on?', info: 'Dreamshift then asks you before it runs anything on this computer.', button: 'Turn on with Touch ID' }
+        : { title: 'Dreamshift: turn the Computer guard off?', info: 'Dreamshift then runs commands on this computer without asking you.', button: 'Turn off with Touch ID' },
     );
     if (!yes) return { ok: false, error: 'Not confirmed on the computer.' };
     const s = load();
@@ -229,7 +229,7 @@ export function forgetPhoneHere(): Promise<{ ok: boolean; error?: string }> {
   if (!load().key) return Promise.resolve({ ok: true });
   if (confirmHere === helperConfirm && !hasHelper()) return Promise.resolve({ ok: false, error: 'The Touch ID helper is missing on this computer: run Dreamshift\'s install.sh there.' });
   return once(async () => {
-    const yes = await confirmHere({ title: 'Dreamshift: forget the paired phone?', info: 'This computer then no longer takes approvals from that phone, and website logins are no longer approved here. The Computer guard stays as it is; pair again on the phone any time.', button: 'Forget with Touch ID' });
+    const yes = await confirmHere({ title: 'Dreamshift: forget the paired phone?', info: 'It can then no longer approve commands on this computer, and website logins are no longer approved here.', button: 'Forget with Touch ID' });
     if (!yes) return { ok: false, error: 'Not confirmed on the computer.' };
     const s = load();
     grants = new Map();
@@ -360,7 +360,7 @@ export function askHere(req: { id: unknown; rev?: unknown; task: unknown; taskTi
     rev,
     run: async () => {
       if (p.gone) return;
-      const r = await shown(p, { title: 'Dreamshift: use this computer?', info: `${String(req.reason ?? '').slice(0, 1200)}\n\n${String(req.taskTitle ?? '').slice(0, 120)}`, window: macWindow() });
+      const r = await shown(p, { title: 'Dreamshift: use this computer?', info: commandInfo(String(req.reason ?? ''), String(req.taskTitle ?? ''), macWindow()), window: macWindow() });
       if (p.gone) return;
       if (!r.ok || typeof r.minutes !== 'number') return answer({ id, rev, ok: false });
       const now = Date.now();

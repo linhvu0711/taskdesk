@@ -102,7 +102,7 @@ test('the request and its words: the Mac\'s own checks and texts', async (t) => 
   assert.deepEqual(dk.askText(dk.readAsk(card)), mac.askText(mac.readAsk(card)));
   const manual = { ...card, submit: false };
   assert.deepEqual(dk.askText(dk.readAsk(manual)), mac.askText(mac.readAsk(manual)));
-  assert.match(dk.askText(dk.readAsk(manual)).info, /^One payment, the agent presses pay\n/);
+  assert.match(dk.askText(dk.readAsk(manual)).info, /Holiday photos/, 'the vault it opens');
   const secret = { ...m, kind: 'secret', sites: ['google-work (read and write)'], minutes: 30 };
   assert.deepEqual(dk.askText(dk.readAsk(secret)), mac.askText(mac.readAsk(secret)));
   for (const bad of [{ ...m, id: 'nope' }, { ...m, sealed: {} }, { ...m, vaultNames: {} }, { ...m, sealed: { 'Bad Slug': m.sealed.taxes } }]) assert.equal(dk.readAsk(bad), null);
@@ -498,10 +498,10 @@ test('a sealed connector: the computer claims, refreshes the sign-in itself and 
   const foreign = ask('login_bbbbbbbbbbbb');
   foreign.mint.keep = dk.seal(other.pub, token, dk.aadFor('keep', 'alice', 'connector-sign-ins'));
   assert.equal(d.ask(foreign, () => assert.fail('answered'), send), false);
-  // Ours: the dialog says the computer refreshes it itself, then the claim goes out before any refresh.
+  // Ours: the dialog, then the claim goes out before any refresh.
   assert.ok(d.ask(ask('login_aaaaaaaaaaaa'), () => assert.fail('a plain answer'), send));
   const claim = await until('the claim', () => sent.find((m) => m.t === 'logins-claim'));
-  assert.match(asked[0].info, /refreshes the sign-in itself/);
+  assert.doesNotMatch(asked[0].info, /\n/, 'one short line');
   assert.deepEqual(claim, { t: 'logins-claim', id: 'login_aaaaaaaaaaaa', rev: 1 });
   assert.equal(calls.length, 0, 'nothing refreshed before the claim');
   assert.ok(d.mintMessage({ t: 'logins-claimed', id: 'login_aaaaaaaaaaaa', ok: true }, send));

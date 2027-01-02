@@ -142,7 +142,7 @@ test('the guard is a setting of the Mac: on and off only with Touch ID there, al
   assert.equal(mac.guardInfo().on, true);
   yes = true;
   assert.equal((await mac.setGuardHere(false)).ok, true);
-  assert.match(asked.at(-1)!.title, /OFF/);
+  assert.match(asked.at(-1)!.title, /turn the Computer guard off/);
   assert.equal(mac.guardInfo().on, false);
   assert.equal((await mac.setGuardHere('off')).ok, false, 'only true or false');
   mac._setConfirm(null);

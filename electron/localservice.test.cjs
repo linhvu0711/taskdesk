@@ -34,7 +34,7 @@ test('serviceEnv: the app’s Node and kit first, ~/.local/bin for Claude Code, 
     version: '1.2.3',
     platform: 'darwin',
     base: { TASKDESK_SOCKET: '/run/x.sock', TASKDESK_ADMIN_SOCKET: '/run/y.sock', ELECTRON_RUN_AS_NODE: '1', LANG: 'de_DE.UTF-8', TASKDESK_DATA: '/tmp/td', SHELL: '/bin/bash' },
-    helpers: { guard: `${RES}/service/bin/taskdesk-guard`, speech: `${RES}/service/bin/taskdesk-applespeech` },
+    helpers: { guard: `${RES}/service/bin/TaskdeskGuard.app/Contents/MacOS/taskdesk-guard`, speech: `${RES}/service/bin/taskdesk-applespeech` },
   });
   assert.equal(env.PATH.split(':')[0], `${RES}/service/runtime/bin`);
   assert.equal(env.PATH.split(':')[1], `${RES}/service/bin`);
@@ -49,7 +49,7 @@ test('serviceEnv: the app’s Node and kit first, ~/.local/bin for Claude Code, 
   assert.equal(env.LANG, 'de_DE.UTF-8');
   assert.equal(env.SHELL, '/bin/bash');
   assert.equal(env.HOME, '/Users/alice');
-  assert.equal(env.TASKDESK_GUARD_HELPER, `${RES}/service/bin/taskdesk-guard`);
+  assert.equal(env.TASKDESK_GUARD_HELPER, `${RES}/service/bin/TaskdeskGuard.app/Contents/MacOS/taskdesk-guard`);
   assert.equal(env.TASKDESK_APPLE_SPEECH_BIN, `${RES}/service/bin/taskdesk-applespeech`);
   const linux = L.serviceEnv({ bundle, home: '/home/alice', port: 5391, version: '1.2.3', platform: 'linux', base: { DISPLAY: ':0' } });
   assert.equal(linux.TASKDESK_PORT, '5391');

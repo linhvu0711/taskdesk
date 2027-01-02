@@ -10,7 +10,7 @@
 //     Contents/Resources/app/                      our electron/ files, the icons, taskdesk-net, taskdesk-fn and
 //                                                    taskdesk-allow (the drag helper next to System Settings)
 //     Contents/Resources/service/                  the service: server, web UI, kit, node_modules, Node
-//                                                    (bin/taskdesk-guard and bin/TaskdeskLogins.app: the Touch ID
+//                                                    (bin/TaskdeskGuard.app and bin/TaskdeskLogins.app: the Touch ID
 //                                                    helpers; the logins one is a bundle so mac-sign.mjs can give it
 //                                                    its provisioning profile and keychain group)
 //
@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fetchNode, fetchVerified, stageService } from './desktop-service.mjs';
+import { writeHelperApp } from './mac-helper-app.mjs';
 
 export const APP_ID = 'dev.taskdesk.app';
 export const ARCHS = ['arm64', 'x64'];
@@ -180,24 +181,9 @@ function lipoJoin(parts, out) {
  *  the provisioning profile that grants its keychain group (scripts/mac-sign.mjs puts it in and signs it). */
 export const LOGINS_BUNDLE = 'TaskdeskLogins.app';
 export const LOGINS_ID = 'dev.taskdesk.app.logins';
-export function loginsInfoPlist(version) {
-  const v = String(version).replace(/[^0-9A-Za-z.+-]/g, '');
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleIdentifier</key><string>${LOGINS_ID}</string>
-  <key>CFBundleName</key><string>Taskdesk Logins</string>
-  <key>CFBundleExecutable</key><string>taskdesk-logins</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${v}</string>
-  <key>CFBundleVersion</key><string>${v}</string>
-  <key>LSMinimumSystemVersion</key><string>12.0</string>
-  <key>LSUIElement</key><true/>
-</dict>
-</plist>
-`;
-}
+/** The Computer guard's helper, a bundle too: macOS names its Touch ID sheet by it (scripts/mac-helper-app.mjs). */
+export const GUARD_BUNDLE = 'TaskdeskGuard.app';
+export const GUARD_ID = 'dev.taskdesk.app.guard';
 
 /** `optional`: a helper that needs a newer SDK than the build machine may have (the Apple speech helper needs the
  *  macOS 26 SDK); a failed build only leaves it out. */
@@ -286,9 +272,12 @@ export async function buildMac({ root, electronDir, outRoot, version, arch = hos
         await fetchNode(dir, 'darwin', arch);
       },
     });
-    swiftBuild(path.join(root, 'native', 'macguard.swift'), path.join(service, 'bin', 'taskdesk-guard'), cpus, log);
-    if (swiftBuild(path.join(root, 'native', 'loginskey.swift'), path.join(service, 'bin', LOGINS_BUNDLE, 'Contents', 'MacOS', 'taskdesk-logins'), cpus, log)) {
-      fs.writeFileSync(path.join(service, 'bin', LOGINS_BUNDLE, 'Contents', 'Info.plist'), loginsInfoPlist(version));
+    for (const [src, bundle, id, exe] of [
+      ['macguard.swift', GUARD_BUNDLE, GUARD_ID, 'taskdesk-guard'],
+      ['loginskey.swift', LOGINS_BUNDLE, LOGINS_ID, 'taskdesk-logins'],
+    ]) {
+      const dir = path.join(service, 'bin', bundle);
+      if (swiftBuild(path.join(root, 'native', src), path.join(dir, 'Contents', 'MacOS', exe), cpus, log)) writeHelperApp(dir, { id, exe, version, root });
     }
     // Apple's on-device speech to text (server/speech/apple.ts; electron/localservice.cjs passes its path). Needs the
     // macOS 26 SDK: a build machine with an older Xcode leaves it out, and the app then has dictation's other engines.

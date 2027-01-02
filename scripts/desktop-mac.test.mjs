@@ -1,10 +1,12 @@
 // The pure parts of the macOS app build (scripts/desktop-mac.mjs). The build itself needs a Mac (lipo, ditto, plutil).
 import assert from 'node:assert/strict';
+import os from 'node:os';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { APP_ID, BUNDLE_NAME, helperId, helperName, helperPlistEdits, infoPlistEdits, localizedNames, outName, hostArch, ARCHS, LOGINS_BUNDLE, LOGINS_ID, loginsInfoPlist } from './desktop-mac.mjs';
+import { APP_ID, BUNDLE_NAME, helperId, helperName, helperPlistEdits, infoPlistEdits, localizedNames, outName, hostArch, ARCHS, LOGINS_BUNDLE, LOGINS_ID, GUARD_BUNDLE, GUARD_ID } from './desktop-mac.mjs';
+import { helperInfoPlist, writeHelperApp } from './mac-helper-app.mjs';
 
 test('helperName and helperId: Electron Helper apps become Taskdesk Helper apps', () => {
   assert.equal(helperName('Electron Helper.app'), 'Taskdesk Helper.app');
@@ -65,13 +67,28 @@ test('hostArch: this Mac\'s own CPU', () => {
   assert.equal(hostArch('x64'), 'x64');
 });
 
-test('the logins helper bundle: its own id, its executable, no Dock icon', () => {
+test('the Touch ID helpers: bundles that macOS names Dreamshift, with their own ids and executables, no Dock icon', () => {
   assert.equal(LOGINS_BUNDLE, 'TaskdeskLogins.app');
-  const p = loginsInfoPlist('1.2.3');
-  assert.match(p, new RegExp(`<key>CFBundleIdentifier</key><string>${LOGINS_ID.replace(/\./g, '\\.')}</string>`));
-  assert.match(p, /<key>CFBundleExecutable<\/key><string>taskdesk-logins<\/string>/);
-  assert.match(p, /<key>LSUIElement<\/key><true\/>/);
-  assert.match(loginsInfoPlist('1.2.3<x>'), /<string>1\.2\.3x<\/string>/);
+  assert.equal(GUARD_BUNDLE, 'TaskdeskGuard.app');
+  for (const [id, exe] of [[LOGINS_ID, 'taskdesk-logins'], [GUARD_ID, 'taskdesk-guard']]) {
+    const p = helperInfoPlist({ id, exe, version: '1.2.3' });
+    const has = (k, v) => assert.ok(p.includes(`<key>${k}</key><string>${v}</string>`), `${k} ${v}`);
+    has('CFBundleIdentifier', id);
+    has('CFBundleExecutable', exe);
+    has('CFBundleName', 'Dreamshift');
+    has('CFBundleDisplayName', 'Dreamshift');
+    has('CFBundleIconFile', 'Dreamshift.icns');
+    assert.match(p, /<key>LSUIElement<\/key><true\/>/);
+  }
+  assert.match(helperInfoPlist({ id: 'a', exe: 'b', version: '1.2.3<x>' }), /<string>1\.2\.3x<\/string>/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-helper-'));
+  try {
+    writeHelperApp(path.join(dir, 'X.app'), { id: 'a', exe: 'b', version: '1' });
+    assert.ok(fs.statSync(path.join(dir, 'X.app', 'Contents', 'Resources', 'Dreamshift.icns')).size > 0);
+    assert.ok(fs.existsSync(path.join(dir, 'X.app', 'Contents', 'Info.plist')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('scripts/install.sh names the app like the release build: Taskdesk unlocalized, Dreamshift in InfoPlist.strings', { skip: process.platform === 'win32' ? 'install.sh is the Mac installer' : false }, () => {
